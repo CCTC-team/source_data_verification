@@ -135,8 +135,7 @@ class Repository
 
     public function deleteFormState(FormContext $ctx): void
     {
-        $this->q('delete from ' . self::FIELD . ' where project_id = ? and record = ? and event_id = ? and instance = ? and instrument = ?',
-            [$ctx->projectId, $ctx->record, $ctx->eventId, $ctx->instance, $ctx->instrument]);
+        $this->q('delete from ' . self::FIELD . ' where ' . self::FORM_KEY, $ctx->keyParams());
         $this->q('delete from ' . self::FORM . ' where ' . self::FORM_KEY, $ctx->keyParams());
     }
 
@@ -199,8 +198,7 @@ class Repository
 
     public function getQueries(FormContext $ctx): array
     {
-        return $this->rows('select * from ' . self::QUERY . ' where project_id = ? and record = ? and event_id = ? and instance = ? and instrument = ? order by query_id',
-            [$ctx->projectId, $ctx->record, $ctx->eventId, $ctx->instance, $ctx->instrument]);
+        return $this->rows('select * from ' . self::QUERY . ' where ' . self::FORM_KEY . ' order by query_id', $ctx->keyParams());
     }
 
     public function getQuery(int $queryId, bool $forUpdate = false): ?array
