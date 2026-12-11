@@ -31,7 +31,7 @@ class Roles
         $this->isDataManager = $roleId !== null && in_array($roleId, $settings->dataManagerRoles(), true);
         $this->groupId = isset($rights['group_id']) && $rights['group_id'] !== '' ? (int)$rights['group_id'] : null;
         // getRights() returns the raw privileges row, where form rights are a "[form,1][form2,0]" string
-        $this->formRights = $rights['forms'] ?? \UserRights::convertFormRightsToArray($rights['data_entry'] ?? '');
+        $this->formRights = \UserRights::convertFormRightsToArray($rights['data_entry'] ?? '');
     }
 
     public function hasAnyRole(): bool
