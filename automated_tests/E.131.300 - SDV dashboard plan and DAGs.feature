@@ -65,7 +65,10 @@ Feature: E.131.300 - The system shall provide an SDV dashboard of form SDV statu
     When I select the SDV plan requirement "excluded" for the field "email_v2"
     Then I should see "SDV requirement of email_v2 set to excluded."
     When I click on the link labeled "SDV Plan"
-    Then I should see "Recent SDV plan changes"
+    And I click on the link labeled "Change history"
+    Then I should see "Every change to the SDV plan"
+    And I should see "email_v2"
+    And I should see "→ Excluded"
 
     # VERIFY - the dashboard finds all saved forms that need SDV
     When I click on the link labeled "SDV Dashboard"

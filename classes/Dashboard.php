@@ -112,6 +112,36 @@ class Dashboard
         ];
     }
 
+    /**
+     * Filters for the SDV plan change history. Like the plan page itself, it covers every form in the project.
+     */
+    public function planFilters(array $in): array
+    {
+        $instrument = self::str($in, 'form');
+        if (!isset($this->proj->forms[$instrument])) $instrument = '';
+        $requirement = self::str($in, 'req', 20);
+        return [
+            'instrument' => $instrument,
+            'fields' => $instrument === '' ? null : array_map('strval', array_keys($this->proj->forms[$instrument]['fields'] ?? [])),
+            'field' => self::str($in, 'field'),
+            'user' => self::str($in, 'user', 255),
+            'requirement' => in_array($requirement, SdvPlan::VALUES, true) ? $requirement : '',
+            'from' => self::date($in, 'from', '00:00:00'),
+            'to' => self::date($in, 'to', '23:59:59'),
+        ];
+    }
+
+    // The form a field is on now, falling back to the one recorded with the change (e.g. for a deleted field)
+    public function planChangeForm(array $auditRow): string
+    {
+        $instrument = $this->proj->metadata[$auditRow['field_name']]['form_name'] ?? null;
+        if ($instrument === null) {
+            $detail = json_decode((string)$auditRow['detail'], true);
+            $instrument = is_array($detail) ? ($detail['instrument'] ?? '') : '';
+        }
+        return $instrument === '' ? '' : $this->formName($instrument);
+    }
+
     public function paging(array $in): array
     {
         $size = (int)($in['size'] ?? 25);

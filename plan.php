@@ -20,6 +20,95 @@ if (!$roles->hasAnyRole() && !$roles->isSuperUser) {
     return;
 }
 
+$in = $_GET;
+$tab = ($in['tab'] ?? '') === 'history' ? 'history' : 'plan';
+$planUrl = $module->getUrl('plan.php');
+$url = fn(array $params) => $planUrl . (empty($params) ? '' : '&' . http_build_query($params));
+
+// tabs
+echo "<div class='cctc-sdv-tabs btn-group' role='group'>";
+foreach (['plan' => 'Plan', 'history' => 'Change history'] as $t => $label) {
+    $active = $tab === $t ? 'active' : '';
+    echo "<a class='btn btn-outline-primary btn-sm $active' href='" . h($url(['tab' => $t])) . "'>$label</a>";
+}
+echo "</div>";
+
+// ---- change history tab (module audit trail; the same changes are in the project Logging) ---------
+
+if ($tab === 'history') {
+    [$size, $page, $dir] = $dash->paging($in);
+    $flt = $dash->planFilters($in);
+    $total = $repo->countPlanAudit($flt);
+    $rows = $repo->listPlanAudit($flt, $size, $page * $size, $dir);
+    $keep = array_diff_key($in, array_flip(['prefix', 'page', 'pid', 'pg', 'redcap_csrf_token']));
+
+    $select = function (string $name, array $options, string $current, string $anyLabel) {
+        $html = "<select name='$name' class='x-form-text x-form-field' onchange='this.form.pg.value=0; this.form.submit()'>";
+        $html .= "<option value=''>" . h($anyLabel) . "</option>";
+        foreach ($options as $value => $label) {
+            $sel = (string)$value === $current ? 'selected' : '';
+            $html .= "<option value='" . h($value) . "' $sel>" . h($label) . "</option>";
+        }
+        return $html . '</select>';
+    };
+    $dateInput = fn(string $name, ?string $value) =>
+        "<input type='date' name='$name' value='" . h($value ? substr($value, 0, 10) : '') . "' class='x-form-text x-form-field'>";
+
+    $formOptions = [];
+    foreach ($proj->forms as $f => $info) $formOptions[$f] = strip_tags($info['menu']);
+    $users = $repo->planAuditUsers();
+    $requirementOptions = array_combine(SdvPlan::VALUES, array_map('ucfirst', SdvPlan::VALUES));
+
+    $pages = max(1, (int)ceil($total / $size));
+    $from = $total === 0 ? 0 : $page * $size + 1;
+    $to = min($total, ($page + 1) * $size);
+    $prev = $page > 0 ? "<a class='btn btn-defaultrc btn-xs' id='cctc-sdv-prev' href='" . h($url(array_merge($keep, ['pg' => $page - 1]))) . "'><i class='fas fa-arrow-left'></i></a>" : '';
+    $next = $page + 1 < $pages ? "<a class='btn btn-defaultrc btn-xs' id='cctc-sdv-next' href='" . h($url(array_merge($keep, ['pg' => $page + 1]))) . "'><i class='fas fa-arrow-right'></i></a>" : '';
+    $sizes = '';
+    foreach (\CCTC\SourceDataVerificationModule\Classes\Dashboard::PAGE_SIZES as $s) $sizes .= "<option " . ($s === $size ? 'selected' : '') . ">$s</option>";
+    $dirSel = fn($d) => $d === $dir ? 'selected' : '';
+
+    echo "<p style='max-width: 900px'>Every change to the SDV plan, whether made on this page or from a field's SDV badge. The same changes are recorded in the project Logging.</p>";
+    echo "<form method='get' class='blue' style='padding: 8px; max-width: 1000px'>
+            <input type='hidden' name='prefix' value='" . h($module->PREFIX) . "'>
+            <input type='hidden' name='page' value='plan'>
+            <input type='hidden' name='pid' value='$projectId'>
+            <input type='hidden' name='tab' value='history'>
+            <input type='hidden' name='pg' value='$page'>
+            <table class='cctc-sdv-filters'><tr>
+            <td>Form</td><td>{$select('form', $formOptions, $flt['instrument'], 'All forms')}</td>
+            <td>Field</td><td><input type='text' name='field' value='" . h($flt['field']) . "' placeholder='variable name' class='x-form-text x-form-field' style='width: 140px'></td></tr><tr>
+            <td>Changed by</td><td>{$select('user', array_combine($users, $users), $flt['user'], 'Anyone')}</td>
+            <td>Changed to</td><td>{$select('req', $requirementOptions, $flt['requirement'], 'Any')}</td></tr><tr>
+            <td>Changed from</td><td>{$dateInput('from', $flt['from'])}</td>
+            <td>to</td><td>{$dateInput('to', $flt['to'])}</td></tr></table>
+            <div class='cctc-sdv-row'><button class='btn btn-primaryrc btn-xs' type='submit' onclick='this.form.pg.value=0'>Apply filters</button>
+            <a class='btn btn-link btn-xs' href='" . h($url(['tab' => 'history'])) . "'>Reset</a></div>
+            <div class='cctc-sdv-pager'>$prev $next <span id='cctc-sdv-paging'>$from to $to of $total</span>
+            <label>Page size <select name='size' onchange='this.form.pg.value=0; this.form.submit()'>$sizes</select></label>
+            <label>Order <select name='dir' onchange='this.form.submit()'><option value='desc' {$dirSel('desc')}>Newest first</option><option value='asc' {$dirSel('asc')}>Oldest first</option></select></label></div>
+          </form>";
+
+    if (empty($rows)) {
+        $filtered = $flt['instrument'] !== '' || $flt['field'] !== '' || $flt['user'] !== '' || $flt['requirement'] !== '' || $flt['from'] || $flt['to'];
+        echo "<p>" . ($filtered ? 'No SDV plan changes match these filters.' : 'The SDV plan has not been changed yet.') . "</p>";
+    } else {
+        echo "<table class='cctc-sdv-table' id='cctc-sdv-plan-history' style='max-width: 1000px'>
+              <tr><th>When</th><th>User</th><th>Form</th><th>Field</th><th>Change</th></tr>";
+        foreach ($rows as $a) {
+            $detail = json_decode((string)$a['detail'], true);
+            $wholeForm = is_array($detail) && !empty($detail['whole_form']) ? ' <small>(whole form)</small>' : '';
+            echo "<tr><td>" . h(SdvService::formatTs($a['ts'])) . "</td><td>" . h($a['username']) . "</td>
+                  <td>" . h($dash->planChangeForm($a)) . "</td><td>" . h($a['field_name']) . "</td>
+                  <td>" . h(ucfirst((string)$a['old_status'])) . " → " . h(ucfirst((string)$a['new_status'])) . "$wholeForm</td></tr>";
+        }
+        echo "</table>";
+    }
+    return;
+}
+
+// ---- plan tab ------------------------------------------------------------------------------------
+
 $canEdit = $roles->canEditPlan();
 $regex = $settings->flagRegex();
 $ignore = $settings->ignoreTag();
@@ -77,18 +166,6 @@ if ($totalRequired === 0) {
 }
 echo "<div id='cctc-sdv-plan-message' style='display:none; max-width: 900px'></div>";
 echo $sections;
-
-// recent plan changes (module audit trail; the same changes are in the project Logging)
-$history = $repo->getPlanAudit();
-if (!empty($history)) {
-    echo "<h6 style='margin-top: 20px'>Recent SDV plan changes</h6><table class='cctc-sdv-table' id='cctc-sdv-plan-history' style='max-width: 1000px'>
-          <tr><th>When</th><th>User</th><th>Field</th><th>Change</th></tr>";
-    foreach ($history as $a) {
-        echo "<tr><td>" . h(SdvService::formatTs($a['ts'])) . "</td><td>" . h($a['username']) . "</td><td>" . h($a['field_name']) . "</td>
-              <td>" . h(ucfirst((string)$a['old_status'])) . " → " . h(ucfirst((string)$a['new_status'])) . "</td></tr>";
-    }
-    echo "</table>";
-}
 
 if ($canEdit) {
     $module->initializeJavascriptModuleObject();

@@ -259,10 +259,44 @@ class Repository
         return $rows[0]['ts'] ?? null;
     }
 
-    public function getPlanAudit(int $limit = 200): array
+    // ---- SDV plan change history ------------------------------------------------------------------
+
+    private function planAuditWhere(array $flt): array
     {
-        return $this->rows('select * from ' . self::AUDIT . ' where project_id = ? and action = \'plan_changed\' order by audit_id desc limit ' . (int)$limit,
+        $w = ['project_id = ?', "action = 'plan_changed'"];
+        $p = [$this->projectId];
+        // the fields of the chosen form (a plan change row has no instrument of its own)
+        if (isset($flt['fields'])) {
+            $w[] = empty($flt['fields']) ? '1 = 0' : 'field_name in (' . self::in($flt['fields']) . ')';
+            array_push($p, ...$flt['fields']);
+        }
+        foreach (['field' => 'field_name', 'user' => 'username', 'requirement' => 'new_status'] as $k => $col) {
+            if (isset($flt[$k]) && $flt[$k] !== '') { $w[] = "$col = ?"; $p[] = $flt[$k]; }
+        }
+        if (!empty($flt['from'])) { $w[] = 'ts >= ?'; $p[] = $flt['from']; }
+        if (!empty($flt['to'])) { $w[] = 'ts <= ?'; $p[] = $flt['to']; }
+        return [implode(' and ', $w), $p];
+    }
+
+    public function countPlanAudit(array $flt): int
+    {
+        [$where, $p] = $this->planAuditWhere($flt);
+        return (int)$this->rows('select count(*) c from ' . self::AUDIT . " where $where", $p)[0]['c'];
+    }
+
+    public function listPlanAudit(array $flt, int $limit, int $offset, string $dir): array
+    {
+        [$where, $p] = $this->planAuditWhere($flt);
+        $dir = $dir === 'asc' ? 'asc' : 'desc';
+        return $this->rows('select * from ' . self::AUDIT . " where $where order by audit_id $dir limit " . (int)$limit . ' offset ' . (int)$offset, $p);
+    }
+
+    // Users who have changed the SDV plan, for the "Changed by" filter
+    public function planAuditUsers(): array
+    {
+        $rows = $this->rows('select distinct username from ' . self::AUDIT . " where project_id = ? and action = 'plan_changed' order by username",
             [$this->projectId]);
+        return array_column($rows, 'username');
     }
 
     // ---- REDCap data ----------------------------------------------------------------------------

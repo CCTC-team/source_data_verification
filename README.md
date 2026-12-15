@@ -56,8 +56,8 @@ Each field's default requirement comes from its action tags:
 - **optional** — everything else. Monitors may verify optional fields, but they don't block completion
 
 Monitors can override any field's requirement for **all records**, either on the **SDV Plan** page or from the
-requirement dropdown in the field's SDV badge on the data entry form. Overrides are audited, logged, and listed under
-*Recent SDV plan changes*. The record ID field, descriptive fields and the form status field never take part in SDV.
+requirement dropdown in the field's SDV badge on the data entry form. Overrides are audited, logged, and listed on the
+SDV Plan page's **Change history** tab, which can be filtered by form, field, user, new requirement and date. The record ID field, descriptive fields and the form status field never take part in SDV.
 
 On the SDV Plan page, **Set all fields on this form to** gives every field on a form the same requirement in one step,
 for example to fully verify an eligibility form or to switch SDV off for a whole form.
