@@ -2,7 +2,6 @@
 
 namespace CCTC\SourceDataVerificationModule;
 
-use CCTC\SourceDataVerificationModule\Classes\Dashboard;
 use CCTC\SourceDataVerificationModule\Classes\SdvService;
 
 /** @var SourceDataVerificationModule $module */
@@ -58,19 +57,10 @@ if ($roles->canSync()) {
 
 // ---- filter helpers ------------------------------------------------------------------------------
 
-$select = function (string $name, array $options, string $current, string $anyLabel) {
-    $html = "<select name='$name' class='x-form-text x-form-field' onchange='this.form.pg.value=0; this.form.submit()'>";
-    $html .= "<option value=''>" . h($anyLabel) . "</option>";
-    foreach ($options as $value => $label) {
-        $sel = (string)$value === $current ? 'selected' : '';
-        $html .= "<option value='" . h($value) . "' $sel>" . h($label) . "</option>";
-    }
-    return $html . '</select>';
-};
-$text = fn(string $name, string $value, string $placeholder = '') =>
-    "<input type='text' name='$name' value='" . h($value) . "' placeholder='" . h($placeholder) . "' class='x-form-text x-form-field' style='width: 140px'>";
-$dateInput = fn(string $name, ?string $value) =>
-    "<input type='date' name='$name' value='" . h($value ? substr($value, 0, 10) : '') . "' class='x-form-text x-form-field'>";
+// callable variables so the shared helpers (page_helpers.php) can be called inside the HTML strings below
+$select = filterSelect(...);
+$text = filterText(...);
+$dateInput = filterDate(...);
 
 $siteOptions = $roles->groupId === null ? $dash->groups : [];
 $eventOptions = [];
@@ -86,22 +76,7 @@ $hidden = "<input type='hidden' name='prefix' value='" . h($module->PREFIX) . "'
            <input type='hidden' name='tab' value='$tab'>
            <input type='hidden' name='pg' value='$page'>";
 
-$pager = function (int $total) use ($page, $size, $dir, $url, $keep) {
-    $pages = max(1, (int)ceil($total / $size));
-    $from = $total === 0 ? 0 : $page * $size + 1;
-    $to = min($total, ($page + 1) * $size);
-    $prev = $page > 0 ? "<a class='btn btn-defaultrc btn-xs' id='cctc-sdv-prev' href='" . h($url(array_merge($keep, ['pg' => $page - 1]))) . "'><i class='fas fa-arrow-left'></i></a>" : '';
-    $next = $page + 1 < $pages ? "<a class='btn btn-defaultrc btn-xs' id='cctc-sdv-next' href='" . h($url(array_merge($keep, ['pg' => $page + 1]))) . "'><i class='fas fa-arrow-right'></i></a>" : '';
-    $sizes = '';
-    foreach (Dashboard::PAGE_SIZES as $s) {
-        $sel = $s === $size ? 'selected' : '';
-        $sizes .= "<option $sel>$s</option>";
-    }
-    $dirSel = fn($d) => $d === $dir ? 'selected' : '';
-    return "<div class='cctc-sdv-pager'>$prev $next <span id='cctc-sdv-paging'>$from to $to of $total</span>
-            <label>Page size <select name='size' onchange='this.form.pg.value=0; this.form.submit()'>$sizes</select></label>
-            <label>Order <select name='dir' onchange='this.form.submit()'><option value='desc' {$dirSel('desc')}>Newest first</option><option value='asc' {$dirSel('asc')}>Oldest first</option></select></label></div>";
-};
+$pager = fn(int $total) => pager($total, $page, $size, $dir, $url, $keep);
 
 $exportLinks = function (string $exportTab) use ($module, $keep) {
     $base = $module->getUrl('export.php');
