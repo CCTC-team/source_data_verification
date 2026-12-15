@@ -224,11 +224,11 @@ Integration tests against the running app come after the code, as an accepted ex
   - the tables are named `sdv_*`;
   - a field that becomes required sends unverified complete forms back for re-verification (Decision 10). Look for
     any scenario that completes a form and then makes a field required, and expects the form to stay complete. For
-    example, `E.131.300` changes the plan and then completes forms.
+    example, `E.131.800` changes the plan and then completes forms.
   - Fix any step that now asserts old behaviour.
   - Files: `automated_tests/E.131.100 - SDV module configuration.feature`,
-    `E.131.200 - Field and form SDV with monitor queries.feature`,
-    `E.131.300 - SDV dashboard plan and DAGs.feature`, and `automated_tests/step_definitions/external_module.js`.
+    `E.131.700 - Field and form SDV with monitor queries.feature`,
+    `E.131.800 - SDV dashboard plan and DAGs.feature`, and `automated_tests/step_definitions/external_module.js`.
 - [ ] **10c. Run** — **only after the user confirms the database reset.** With the runner image built
   (`docker compose build --ssh default` needs the ssh-agent key for `rctf` / `redcap_rsvc`):
 

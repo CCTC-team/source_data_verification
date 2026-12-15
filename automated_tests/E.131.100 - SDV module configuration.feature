@@ -45,13 +45,17 @@ Feature: E.131.100 - The system shall support enabling and configuring the Sourc
     And I select "Monitor" on the dropdown field labeled "1. Data entry role(s)"
     And I select "the changed field had been verified (recommended)" on the dropdown field labeled "A form marked 'SDV complete' is set back"
     When I click on the button labeled "Save"
-    Then I should see "A user role cannot be both a monitor role and a data entry role."
+    Then I should see an alert box with the following text: "A user role cannot be both a monitor role and a data entry role."
+    # the settings are not saved, so the configuration dialog stays open
+    And I should see "Configure Module"
 
     # VERIFY - an invalid ignore action tag is rejected
     Given I select "DataEntryPI" on the dropdown field labeled "1. Data entry role(s)"
     And I enter "SDV IGNORE" into the input field labeled "Action tag that excludes a field from SDV entirely"
     When I click on the button labeled "Save"
-    Then I should see "The SDV ignore action tag must start with @"
+    Then I should see an alert box with the following text: "The SDV ignore action tag must start with @"
+    # the settings are not saved, so the configuration dialog stays open
+    And I should see "Configure Module"
 
     # Valid configuration
     Given I clear field and enter "@NOTMONITORED" into the input field labeled "Action tag that excludes a field from SDV entirely"
@@ -62,7 +66,12 @@ Feature: E.131.100 - The system shall support enabling and configuring the Sourc
 
     # VERIFY - configuration changes are written to the module's View Logs page
     When I click on the link labeled "View Logs"
-    Then I should see "Configuration changed (project)"
+    Then I should see "External Module Logs"
+    And I should see a table header and row containing the following values in a table:
+      | Module                   | Message                         | UserName   |
+      | source_data_verification | Configuration changed (project) | Test_Admin |
+    # leave the admin-only logs page first: logging back in returns to the current page
+    When I click on the link labeled "Project Home"
     And I logout
 
     # VERIFY - SDV links are shown to users with an SDV role
@@ -76,3 +85,27 @@ Feature: E.131.100 - The system shall support enabling and configuring the Sourc
     And I should see "ptname_v2"
     And I should see "@ENDPOINT-PRIMARY"
     And I logout
+
+  Scenario: E.131.600 - View Usage of the external module
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "Control Center"
+    And I click on the link labeled "Manage"
+    Then I should see "Source Data Verification - v1.0.0"
+    When I click on the button labeled "View Usage"
+    Then I should see a link labeled "E.131.100"
+    When I click on the link labeled "E.131.100"
+    Then I should see "Project Home"
+    And I should see "E.131.100"
+
+    # Disable external module in Control Center
+    When I click on the link labeled "Control Center"
+    And I click on the link labeled "Manage"
+    And I click on the button labeled "Disable"
+    Then I should see "Disable module?"
+    When I click on the button labeled "Disable module"
+    Then I should NOT see "Source Data Verification - v1.0.0"
+    And I logout
+
+    # Verify no exceptions are thrown in the system
+    Given I open Email
+    Then I should NOT see an email with subject "REDCap External Module Hook Exception - source_data_verification"
