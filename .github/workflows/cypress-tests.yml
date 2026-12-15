@@ -26,6 +26,7 @@ on:
   push:
     branches:
       - main
+      - test/query-lifecycle   # TEMPORARY: CI trial before merge, remove
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
