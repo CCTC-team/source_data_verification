@@ -71,7 +71,7 @@ Feature: E.131.100 - The system shall support enabling and configuring the Sourc
       | Module                   | Message                         | UserName   |
       | source_data_verification | Configuration changed (project) | Test_Admin |
     # leave the admin-only logs page first: logging back in returns to the current page
-    When I click on the link labeled "Project Home"
+    When I click on the link labeled "My Projects"
     And I logout
 
     # VERIFY - SDV links are shown to users with an SDV role

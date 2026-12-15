@@ -331,7 +331,12 @@ Feature: E.131.900 - The system shall support the full monitor query lifecycle: 
     And I should see "email_v2"
 
     # VERIFY - query actions are recorded in the project Logging
-    Given I click on the link labeled "Logging"
+    # the monitor role has no Logging rights, so check as an admin
+    And I logout
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.900"
+    And I click on the link labeled "Logging"
     Then I should see "SDV: monitor query raised"
     And I should see "SDV: monitor query responded"
     And I should see "SDV: monitor query re-raised"

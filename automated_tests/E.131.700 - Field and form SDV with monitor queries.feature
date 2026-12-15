@@ -152,9 +152,17 @@ Feature: E.131.700 - The system shall allow monitors to mark fields as requiring
 
     # VERIFY - history
     When I click on the button labeled "Show history"
-    Then I should see "Form marked SDV complete"
-    And I should see "Query accepted"
-    And I should see "Field verified"
+    Then I should see the following rows at the top of the SDV history:
+      | User       | Action                   | Field     | Status                 | Detail                                                     |
+      | test_user4 | Form marked SDV complete |           | in_progress → complete |                                                            |
+      | test_user4 | Field verified           | email_v2  | verified               |                                                            |
+      | test_user4 | Query accepted           | email_v2  | responded → closed     |                                                            |
+      | test_user1 | Response                 | email_v2  |                        | Value updated as per source: Entered from the consent form |
+      | test_user1 | Query responded          | email_v2  | open → responded       | response: Value updated as per source                      |
+      | test_user4 | Query text               | email_v2  |                        | Email missing - please check the source document           |
+      | test_user4 | Query raised             | email_v2  | open                   |                                                            |
+      | test_user4 | Form status changed      |           | pending → in_progress  |                                                            |
+      | test_user4 | Field verified           | ptname_v2 | verified               |                                                            |
     And I logout
 
     # VERIFY - changing a verified value re-opens SDV (trigger: the changed field had been verified)
@@ -193,7 +201,12 @@ Feature: E.131.700 - The system shall allow monitors to mark fields as requiring
     Then I should see the SDV form status "SDV in progress"
 
     # VERIFY - SDV actions are recorded in the project Logging
-    Given I click on the link labeled "Logging"
+    # the monitor role has no Logging rights, so check as an admin
+    And I logout
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.700"
+    And I click on the link labeled "Logging"
     Then I should see "SDV: field verified"
     And I should see "SDV: monitor query raised"
     And I should see "SDV: monitor query responded"

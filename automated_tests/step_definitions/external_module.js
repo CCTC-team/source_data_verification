@@ -8,12 +8,24 @@ const { Given } = require('@badeball/cypress-cucumber-preprocessor')
  * @example I click on the SDV button labeled {string} for the field {string}
  * @param {string} label - button text in the field's SDV badge, e.g. 'Verify', 'Unverify', 'Raise query'
  * @param {string} field - variable name of the field
- * @description clicks a button in the SDV badge shown under the field label. When the field's query box is open it has
- *   its own 'Raise query' button after the badge's one (which opens and closes the box), so the last match is clicked:
- *   the first click opens the box, the second raises the query.
+ * @description clicks a button in the SDV badge shown under the field label. 'Raise query' appears twice: the badge's
+ *   button opens the query box, and the open box has its own 'Raise query' button that submits the query. So when the
+ *   box is closed the first click opens it (and waits for its text box), and when it is open the box's button is clicked.
  */
 Given('I click on the SDV button labeled {string} for the field {string}', (label, field) => {
-    cy.get(`.cctc-sdv-badge[data-field="${field}"] button`).filter((_, b) => b.textContent.trim() === label).last().click()
+    const badgeButton = () => cy.get(`.cctc-sdv-badge[data-field="${field}"] > button`).filter((_, b) => b.textContent.trim() === label).first()
+    if (label !== 'Raise query') {
+        badgeButton().click()
+        return
+    }
+    cy.get(`#cctc-sdv-raise-${field}`).then(($box) => {
+        if ($box.is(':visible')) {
+            cy.get(`#cctc-sdv-raise-btn-${field}`).click()
+        } else {
+            badgeButton().click()
+            cy.get(`#cctc-sdv-raise-text-${field}`).should('be.visible')
+        }
+    })
 })
 
 
@@ -248,4 +260,32 @@ Given('I select {string} in the SDV filter {string}', (option, name) => {
  */
 Given('I enter {string} in the SDV filter {string}', (text, name) => {
     cy.get(`form input[name="${name}"]`).clear().type(text)
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the following rows at the top of the SDV history:
+ *   | User       | Action                   | Field | Status                 | Detail |
+ *   | test_user4 | Form marked SDV complete |       | in_progress → complete |        |
+ * @param {DataTable} dataTable - a header row of history column names (any of User, Action, Field, Status, Detail;
+ *   When is left out because it holds the time of the run), then the expected rows, newest first
+ * @description checks the form's SDV history table (opened with 'Show history'): its first rows must match the given
+ *   rows in order, each named column exactly (an empty cell means the column must be empty)
+ */
+Given('I should see the following rows at the top of the SDV history:', (dataTable) => {
+    const expected = dataTable.hashes()
+    cy.get('#cctc-sdv-history-table tr').should(($rows) => {
+        const headers = [...$rows[0].querySelectorAll('th')].map((th) => th.textContent.trim())
+        expect($rows.length - 1, 'SDV history rows').to.be.at.least(expected.length)
+        expected.forEach((row, i) => {
+            const cells = [...$rows[i + 1].querySelectorAll('td')].map((td) => td.textContent.trim())
+            Object.entries(row).forEach(([column, value]) => {
+                const index = headers.indexOf(column)
+                expect(index, `SDV history column "${column}"`).to.be.at.least(0)
+                expect(cells[index], `SDV history row ${i + 1}, ${column}`).to.equal(value.trim())
+            })
+        })
+    })
 })
