@@ -8,10 +8,12 @@ const { Given } = require('@badeball/cypress-cucumber-preprocessor')
  * @example I click on the SDV button labeled {string} for the field {string}
  * @param {string} label - button text in the field's SDV badge, e.g. 'Verify', 'Unverify', 'Raise query'
  * @param {string} field - variable name of the field
- * @description clicks a button in the SDV badge shown under the field label
+ * @description clicks a button in the SDV badge shown under the field label. When the field's query box is open it has
+ *   its own 'Raise query' button after the badge's one (which opens and closes the box), so the last match is clicked:
+ *   the first click opens the box, the second raises the query.
  */
 Given('I click on the SDV button labeled {string} for the field {string}', (label, field) => {
-    cy.get(`.cctc-sdv-badge[data-field="${field}"]`).contains('button', label).click()
+    cy.get(`.cctc-sdv-badge[data-field="${field}"] button`).filter((_, b) => b.textContent.trim() === label).last().click()
 })
 
 
@@ -195,4 +197,55 @@ Given('I should see {int} row(s) in the SDV dashboard', (count) => {
  */
 Given('I should NOT see the record {string} in the SDV dashboard', (record) => {
     cy.get(`#cctc-sdv-forms-table tr[data-record="${record}"]`).should('not.exist')
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I untick {string} for the SDV query on the field {string}
+ * @param {string} label - text of the checkbox label in the query's action cell, e.g. 'and verify field'
+ * @param {string} field - variable name of the queried field
+ * @description unticks a checkbox in the field's row of the SDV query table, e.g. so 'Accept' does not verify the field
+ */
+Given('I untick {string} for the SDV query on the field {string}', (label, field) => {
+    cy.get(`#cctc-sdv-queries tr[data-field="${field}"]`).contains('label', label).find('input[type=checkbox]').uncheck()
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see {int} row(s) in the SDV queries list
+ * @param {int} count - number of query rows
+ * @description verifies the number of rows in the Queries tab of the SDV dashboard (0 when no query matches)
+ */
+Given('I should see {int} row(s) in the SDV queries list', (count) => {
+    cy.get('#cctc-sdv-queries-table tr[data-query-id]').should('have.length', count)
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I select {string} in the SDV filter {string}
+ * @param {string} option - option text to choose
+ * @param {string} name - the filter's name, as in the page URL, e.g. 'qstatus', 'response', 'status', 'form'
+ * @description chooses an option in an SDV dashboard filter dropdown, which applies the filters straight away
+ */
+Given('I select {string} in the SDV filter {string}', (option, name) => {
+    cy.get(`form select[name="${name}"]`).select(option)
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I enter {string} in the SDV filter {string}
+ * @param {string} text - text to type
+ * @param {string} name - the filter's name, as in the page URL, e.g. 'text', 'record', 'field'
+ * @description types into an SDV dashboard filter text box (click 'Apply filters' afterwards)
+ */
+Given('I enter {string} in the SDV filter {string}', (text, name) => {
+    cy.get(`form input[name="${name}"]`).clear().type(text)
 })
