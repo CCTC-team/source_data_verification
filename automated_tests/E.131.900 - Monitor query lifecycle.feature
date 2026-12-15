@@ -134,6 +134,8 @@ Feature: E.131.900 - The system shall support the full monitor query lifecycle: 
     And I should see "Open - awaiting site response"
     When I clear field and enter "subject@example.org" into the input field labeled "Email"
     And I select the submit option labeled "Save & Stay" on the Data Collection Instrument
+    # wait for the saved page to load before using the SDV panel
+    Then I should see "successfully edited."
     And I select the SDV response "Value updated as per source" for the query on the field "email_v2"
     And I enter "Corrected from the consent form" as the SDV response comment for the field "email_v2"
     And I click on the SDV query button labeled "Send response" for the field "email_v2"
@@ -329,7 +331,12 @@ Feature: E.131.900 - The system shall support the full monitor query lifecycle: 
     And I should see "email_v2"
 
     # VERIFY - query actions are recorded in the project Logging
-    Given I click on the link labeled "Logging"
+    # the monitor role has no Logging rights, so check as an admin
+    And I logout
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.900"
+    And I click on the link labeled "Logging"
     Then I should see "SDV: monitor query raised"
     And I should see "SDV: monitor query responded"
     And I should see "SDV: monitor query re-raised"

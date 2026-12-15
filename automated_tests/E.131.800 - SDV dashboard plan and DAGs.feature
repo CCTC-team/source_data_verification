@@ -83,7 +83,8 @@ Feature: E.131.800 - The system shall provide an SDV dashboard of form SDV statu
     When I click the bubble to select a record for the "Text Validation" longitudinal instrument on event "Event 2"
     Then I should see "Required fields verified: 0 / 1"
     When I click on the button labeled "Verify all required fields"
-    And I click on the button labeled "Mark SDV complete"
+    Then I should see the SDV message "1 field verified."
+    When I click on the button labeled "Mark SDV complete"
     Then I should see the SDV form status "SDV complete"
 
     # VERIFY - status filter and summary
