@@ -1,5 +1,7 @@
 ### Source Data Verification (SDV) ###
 
+[![Source Data Verification EM Cypress Tests](https://github.com/CCTC-team/source_data_verification/actions/workflows/cypress-tests.yml/badge.svg)](https://github.com/CCTC-team/source_data_verification/actions/workflows/cypress-tests.yml)
+
 The Source Data Verification module supports risk-based SDV in clinical trials. Monitors decide which fields require
 SDV, verify individual fields against source, raise monitor queries that site staff respond to, and mark each form as
 **SDV complete**. Completed forms automatically drop back to **Re-verification required** when verified data changes.
@@ -188,7 +190,7 @@ form instance's values.
 
 #### Automation testing ####
 
-Cypress/Gherkin features are in `automated_tests` (E.131.100–E.131.300), with EM-specific step definitions in
+Cypress/Gherkin features are in `automated_tests` (E.131.100–E.131.900), with EM-specific step definitions in
 `automated_tests/step_definitions/external_module.js` and the requirements in `automated_tests/urs`. They follow the
 same conventions as the other CCTC modules; see
 [Setup_Overview.md](https://github.com/CCTC-team/CCTC_REDCap_Docker/blob/redcap_val/Setup_Overview.md).
