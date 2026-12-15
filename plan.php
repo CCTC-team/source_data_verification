@@ -42,31 +42,16 @@ if ($tab === 'history') {
     $rows = $repo->listPlanAudit($flt, $size, $page * $size, $dir);
     $keep = array_diff_key($in, array_flip(['prefix', 'page', 'pid', 'pg', 'redcap_csrf_token']));
 
-    $select = function (string $name, array $options, string $current, string $anyLabel) {
-        $html = "<select name='$name' class='x-form-text x-form-field' onchange='this.form.pg.value=0; this.form.submit()'>";
-        $html .= "<option value=''>" . h($anyLabel) . "</option>";
-        foreach ($options as $value => $label) {
-            $sel = (string)$value === $current ? 'selected' : '';
-            $html .= "<option value='" . h($value) . "' $sel>" . h($label) . "</option>";
-        }
-        return $html . '</select>';
-    };
-    $dateInput = fn(string $name, ?string $value) =>
-        "<input type='date' name='$name' value='" . h($value ? substr($value, 0, 10) : '') . "' class='x-form-text x-form-field'>";
+    // callable variables so the shared helpers (page_helpers.php) can be called inside the HTML strings below
+    $select = filterSelect(...);
+    $text = filterText(...);
+    $dateInput = filterDate(...);
+    $pager = fn(int $total) => pager($total, $page, $size, $dir, $url, $keep);
 
     $formOptions = [];
     foreach ($proj->forms as $f => $info) $formOptions[$f] = strip_tags($info['menu']);
     $users = $repo->planAuditUsers();
     $requirementOptions = array_combine(SdvPlan::VALUES, array_map('ucfirst', SdvPlan::VALUES));
-
-    $pages = max(1, (int)ceil($total / $size));
-    $from = $total === 0 ? 0 : $page * $size + 1;
-    $to = min($total, ($page + 1) * $size);
-    $prev = $page > 0 ? "<a class='btn btn-defaultrc btn-xs' id='cctc-sdv-prev' href='" . h($url(array_merge($keep, ['pg' => $page - 1]))) . "'><i class='fas fa-arrow-left'></i></a>" : '';
-    $next = $page + 1 < $pages ? "<a class='btn btn-defaultrc btn-xs' id='cctc-sdv-next' href='" . h($url(array_merge($keep, ['pg' => $page + 1]))) . "'><i class='fas fa-arrow-right'></i></a>" : '';
-    $sizes = '';
-    foreach (\CCTC\SourceDataVerificationModule\Classes\Dashboard::PAGE_SIZES as $s) $sizes .= "<option " . ($s === $size ? 'selected' : '') . ">$s</option>";
-    $dirSel = fn($d) => $d === $dir ? 'selected' : '';
 
     echo "<p style='max-width: 900px'>Every change to the SDV plan, whether made on this page or from a field's SDV badge. The same changes are recorded in the project Logging.</p>";
     echo "<form method='get' class='blue' style='padding: 8px; max-width: 1000px'>
@@ -77,17 +62,14 @@ if ($tab === 'history') {
             <input type='hidden' name='pg' value='$page'>
             <table class='cctc-sdv-filters'><tr>
             <td>Form</td><td>{$select('form', $formOptions, $flt['instrument'], 'All forms')}</td>
-            <td>Field</td><td><input type='text' name='field' value='" . h($flt['field']) . "' placeholder='variable name' class='x-form-text x-form-field' style='width: 140px'></td></tr><tr>
+            <td>Field</td><td>{$text('field', $flt['field'], 'variable name')}</td></tr><tr>
             <td>Changed by</td><td>{$select('user', array_combine($users, $users), $flt['user'], 'Anyone')}</td>
             <td>Changed to</td><td>{$select('req', $requirementOptions, $flt['requirement'], 'Any')}</td></tr><tr>
             <td>Changed from</td><td>{$dateInput('from', $flt['from'])}</td>
             <td>to</td><td>{$dateInput('to', $flt['to'])}</td></tr></table>
             <div class='cctc-sdv-row'><button class='btn btn-primaryrc btn-xs' type='submit' onclick='this.form.pg.value=0'>Apply filters</button>
             <a class='btn btn-link btn-xs' href='" . h($url(['tab' => 'history'])) . "'>Reset</a></div>
-            <div class='cctc-sdv-pager'>$prev $next <span id='cctc-sdv-paging'>$from to $to of $total</span>
-            <label>Page size <select name='size' onchange='this.form.pg.value=0; this.form.submit()'>$sizes</select></label>
-            <label>Order <select name='dir' onchange='this.form.submit()'><option value='desc' {$dirSel('desc')}>Newest first</option><option value='asc' {$dirSel('asc')}>Oldest first</option></select></label></div>
-          </form>";
+            {$pager($total)}</form>";
 
     if (empty($rows)) {
         $filtered = $flt['instrument'] !== '' || $flt['field'] !== '' || $flt['user'] !== '' || $flt['requirement'] !== '' || $flt['from'] || $flt['to'];
