@@ -49,9 +49,17 @@ var CctcSdvForm = (function () {
 
     // ---- server calls ----------------------------------------------------------------------------
 
+    // Only one SDV request runs at a time. The SDV buttons and dropdowns are disabled meanwhile, so a second click
+    // waits for the first action to finish instead of being dropped without any feedback.
+    function setBusy(on) {
+        busy = on;
+        document.querySelectorAll('#cctc-sdv-panel button, #cctc-sdv-panel select, .cctc-sdv-badge button, .cctc-sdv-badge select')
+            .forEach(function (n) { n.disabled = on; });
+    }
+
     function call(action, payload) {
         if (busy) return Promise.resolve(null);
-        busy = true;
+        setBusy(true);
         setMessage(null);
         if (typeof showProgress === 'function') showProgress(1);
         payload = Object.assign({ ctx: state.ctx }, payload || {});
@@ -67,7 +75,7 @@ var CctcSdvForm = (function () {
             setMessage('The request failed: ' + err, true);
             return null;
         }).finally(function () {
-            busy = false;
+            setBusy(false);
             if (typeof showProgress === 'function') showProgress(0, 0);
         });
     }
