@@ -15,7 +15,11 @@
 /* the SDV controls inside a read-only row must stay usable */
 .cctc-sdv-readonly .cctc-sdv-badge button,
 .cctc-sdv-readonly .cctc-sdv-badge select,
-.cctc-sdv-readonly .cctc-sdv-badge textarea { pointer-events: auto; background-color: revert; }
+.cctc-sdv-readonly .cctc-sdv-badge textarea { pointer-events: auto; }
+/* undo the grey read-only fill on the badge's own fields; buttons never get that fill, and reverting their
+   background drops Bootstrap's colour (e.g. white text on a pale Verify button) */
+.cctc-sdv-readonly .cctc-sdv-badge select,
+.cctc-sdv-readonly .cctc-sdv-badge textarea { background-color: revert; }
 /* REDCap's field History and Data Resolution icons, and opening an uploaded file, do not change data */
 .cctc-sdv-readonly .rc-field-icons a,
 .cctc-sdv-readonly a.filedownloadlink { pointer-events: auto; }

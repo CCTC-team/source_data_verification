@@ -137,12 +137,12 @@ var CctcSdvForm = (function () {
 
             if (isMonitor && formOpen && f.selectable && !f.queryId) {
                 if (f.sdv === 'verified') {
-                    parts.push(button('Unverify', function () { call('unverifyField', { field: field }); }, 'btn-link cctc-sdv-link'));
+                    parts.push(button('Unverify', function () { call('unverifyField', { field: field }); }, 'btn-outline-danger cctc-sdv-unverify-btn'));
                 } else {
                     parts.push(button(f.sdv === 'changed' ? 'Re-verify' : 'Verify', function () { call('verifyField', { field: field }); },
                         'btn-success cctc-sdv-verify-btn', { 'data-field': field }));
                     if (f.sdv === 'changed') {
-                        parts.push(button('Unverify', function () { call('unverifyField', { field: field }); }, 'btn-link cctc-sdv-link'));
+                        parts.push(button('Unverify', function () { call('unverifyField', { field: field }); }, 'btn-outline-danger cctc-sdv-unverify-btn'));
                     }
                 }
                 parts.push(button('Raise query', function () { toggleRaise(field); }, 'btn-link cctc-sdv-link'));
