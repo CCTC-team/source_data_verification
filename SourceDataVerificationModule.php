@@ -128,8 +128,6 @@ class SourceDataVerificationModule extends AbstractExternalModule
         $needsRow = $loaded['exists'] && $loaded['form'] === null && !empty($plan->requiredFields($instrument));
         if ($needsRow) {
             $repo->ensureFormRow($ctx, SdvService::now());
-        }
-        if ($needsRow) {
             $loaded = $service->load($ctx);
         }
 
