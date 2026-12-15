@@ -115,6 +115,8 @@ Feature: E.131.700 - The system shall allow monitors to mark fields as requiring
     And I should NOT see a button labeled "Mark SDV complete"
     When I clear field and enter "subject@example.org" into the input field labeled "Email"
     And I select the submit option labeled "Save & Stay" on the Data Collection Instrument
+    # wait for the saved page to load before using the SDV panel
+    Then I should see "successfully edited."
     Then I should see the SDV badge "Query open" for the field "email_v2"
     When I select the SDV response "Value updated as per source" for the query on the field "email_v2"
     And I enter "Entered from the consent form" as the SDV response comment for the field "email_v2"
@@ -164,6 +166,8 @@ Feature: E.131.700 - The system shall allow monitors to mark fields as requiring
     When I click the bubble to select a record for the "Text Validation" longitudinal instrument on event "Event 2"
     When I clear field and enter "corrected@example.org" into the input field labeled "Email"
     And I select the submit option labeled "Save & Stay" on the Data Collection Instrument
+    # wait for the saved page to load before using the SDV panel
+    Then I should see "successfully edited."
     Then I should see the SDV form status "Re-verification required"
     And I should see the SDV badge "Changed since SDV" for the field "email_v2"
     And I should see the SDV badge "SDV verified" for the field "ptname_v2"
