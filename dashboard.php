@@ -82,8 +82,10 @@ $exportLinks = function (string $exportTab) use ($module, $keep) {
     $base = $module->getUrl('export.php');
     $filtered = h($base . '&' . http_build_query(array_merge($keep, ['tab' => $exportTab])));
     $all = h($base . '&' . http_build_query(['tab' => $exportTab]));
-    return "<a class='btn btn-defaultrc btn-xs' href='$filtered'><i class='fas fa-file-csv'></i> Export (filtered)</a>
-            <a class='btn btn-defaultrc btn-xs' href='$all'><i class='fas fa-file-csv'></i> Export all</a>";
+    // REDCap's own Excel icon, as used for its CSV downloads (e.g. the Data Dictionary)
+    $icon = "<img src='" . APP_PATH_IMAGES . "xls.gif' alt='' style='position:relative;top:-1px;'>";
+    return "<a class='btn btn-defaultrc btn-xs' href='$filtered'>$icon Export (filtered)</a>
+            <a class='btn btn-defaultrc btn-xs' href='$all'>$icon Export all</a>";
 };
 
 // ---- forms tab -----------------------------------------------------------------------------------

@@ -96,14 +96,46 @@ Feature: E.131.100 - The system shall support enabling and configuring the Sourc
     When I click on the link labeled "E.131.100"
     Then I should see "Project Home"
     And I should see "E.131.100"
+    And I logout
+
+  Scenario: E.131.100 - Disable external module
+    # Disable external module in project
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.100"
+    Given I click on the second link labeled "Manage"
+    Then I should see "External Modules - Project Module Manager"
+    And I should see "Source Data Verification - v1.0.0"
+    When I click on the button labeled "Disable"
+    Then I should see "Disable module?"
+    When I click on the button labeled "Disable module"
+    Then I should NOT see "Source Data Verification - v1.0.0"
+
+    Given I click on the link labeled "Logging"
+    Then I should see a table header and row containing the following values in the logging table:
+      | Time / Date      | Username   | Action                                                                          |
+      | mm/dd/yyyy hh:mm | test_admin | Disable external module "source_data_verification_v1.0.0" for project |
+      | mm/dd/yyyy hh:mm | test_admin | Enable external module "source_data_verification_v1.0.0" for project  |
 
     # Disable external module in Control Center
-    When I click on the link labeled "Control Center"
-    And I click on the link labeled "Manage"
+    Given I click on the link labeled "Control Center"
+    When I click on the link labeled "Manage"
+    Then I should see "Source Data Verification - v1.0.0"
+    When I click on the button labeled "View Usage"
+    Then I should see "None"
+    And I should NOT see "E.131.100"
+    And I close the dialog box for the external module "Source Data Verification"
     And I click on the button labeled "Disable"
     Then I should see "Disable module?"
     When I click on the button labeled "Disable module"
     Then I should NOT see "Source Data Verification - v1.0.0"
+
+    Given I click on the link labeled "User Activity Log"
+    Then I should see a table header and row containing the following values in a table:
+      | Time             | User       | Event                                                                           |
+      | mm/dd/yyyy hh:mm | test_admin | Disable external module "source_data_verification_v1.0.0" for system  |
+      | mm/dd/yyyy hh:mm | test_admin | Disable external module "source_data_verification_v1.0.0" for project |
+      | mm/dd/yyyy hh:mm | test_admin | Enable external module "source_data_verification_v1.0.0" for system   |
     And I logout
 
     # Verify no exceptions are thrown in the system

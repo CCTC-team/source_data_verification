@@ -1,5 +1,29 @@
 //Add any of your own step definitions here
-const { Given } = require('@badeball/cypress-cucumber-preprocessor')
+const { Given, BeforeStep, AfterStep } = require('@badeball/cypress-cucumber-preprocessor')
+
+
+const SAVE_STEP = /^I select the submit option labeled ".+" on the Data Collection Instrument$/
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example (hook) runs around: I select the submit option labeled "Save & Stay" on the Data Collection Instrument
+ * @param {object} options - the hook options; pickleStep.text is the step about to run
+ * @description rctf's save step returns as soon as it clicks, before the form reloads. A following
+ * "I should see 'successfully edited.'" can then match the message left by an earlier save, and the next step acts on
+ * a page that is unloading, which can freeze the browser. These hooks mark the page before the save, and wait after
+ * it until a new page (without the mark) has loaded.
+ */
+BeforeStep(function ({ pickleStep }) {
+    if (SAVE_STEP.test(pickleStep.text)) cy.window().then((win) => { win.cctcSdvBeforeSave = true })
+})
+
+AfterStep(function ({ pickleStep }) {
+    if (SAVE_STEP.test(pickleStep.text)) {
+        cy.window().should((win) => { expect(win.cctcSdvBeforeSave, 'the form has reloaded after saving').to.be.undefined })
+        cy.document().its('readyState').should('eq', 'complete')
+    }
+})
 
 
 /**
@@ -52,9 +76,10 @@ Given('I should see the SDV badge {string} for the field {string}', (text, field
  */
 Given('I should NOT see the SDV badge {string} for the field {string}', (text, field) => {
     cy.get('#cctc-sdv-panel').should('exist')
-    cy.get('body').then(($body) => {
-        const badge = $body.find(`.cctc-sdv-badge[data-field="${field}"]`)
-        if (badge.length) cy.wrap(badge).should('not.contain', text)
+    // re-query the badge on every retry: the module re-renders the badges after each SDV action, which would detach a
+    // wrapped element. A field with no badge passes.
+    cy.get('body').should(($body) => {
+        expect($body.find(`.cctc-sdv-badge[data-field="${field}"]`).text()).not.to.contain(text)
     })
 })
 
@@ -287,5 +312,232 @@ Given('I should see the following rows at the top of the SDV history:', (dataTab
                 expect(cells[index], `SDV history row ${i + 1}, ${column}`).to.equal(value.trim())
             })
         })
+    })
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the field {string} as read-only for SDV
+ * @param {string} field - variable name of the field
+ * @description verifies the SDV module has made the field's row on the data entry form read-only (monitors and data
+ *   managers, unless 'Do not make form fields read-only' is set)
+ */
+Given('I should see the field {string} as read-only for SDV', (field) => {
+    cy.get('#cctc-sdv-panel').should('exist')
+    cy.get(`#${field}-tr`).should('have.class', 'cctc-sdv-readonly')
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should NOT see the field {string} as read-only for SDV
+ * @param {string} field - variable name of the field
+ * @description verifies the SDV module has left the field's row on the data entry form editable
+ */
+Given('I should NOT see the field {string} as read-only for SDV', (field) => {
+    cy.get('#cctc-sdv-panel').should('exist')
+    cy.get(`#${field}-tr`).should('not.have.class', 'cctc-sdv-readonly')
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the Save buttons on the form
+ * @description verifies the data entry form's Save buttons are shown
+ */
+Given('I should see the Save buttons on the form', () => {
+    cy.get('#cctc-sdv-panel').should('exist')
+    cy.get('#__SUBMITBUTTONS__-tr').should('be.visible')
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should NOT see the Save buttons on the form
+ * @description verifies the SDV module has hidden the data entry form's Save buttons (monitors and data managers,
+ *   unless 'Do not hide the form's Save and Cancel buttons' is set)
+ */
+Given('I should NOT see the Save buttons on the form', () => {
+    cy.get('#cctc-sdv-panel').should('exist')
+    // REDCap leaves the row out entirely for users with read-only form rights, so a missing row also passes
+    cy.get('body').should(($body) => {
+        expect($body.find('#__SUBMITBUTTONS__-tr:visible')).to.have.length(0)
+    })
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I select the SDV plan requirement {string} for all fields on the form {string}
+ * @param {string} option - option text, e.g. 'Required', 'Optional', 'Excluded', 'Default (from action tags)'
+ * @param {string} form - the form's unique name, e.g. 'text_validation'
+ * @description sets every field on the form to one SDV requirement on the SDV Plan page (confirm dialog is accepted)
+ */
+Given('I select the SDV plan requirement {string} for all fields on the form {string}', (option, form) => {
+    cy.on('window:confirm', () => true)
+    const select = `select.cctc-sdv-plan-form-select[data-instrument="${form}"]`
+    // a form with no required fields starts collapsed: open its section first, as a user would
+    cy.get(select).closest('details').then(($details) => {
+        if (!$details.prop('open')) cy.wrap($details).find('summary').first().click()
+    })
+    cy.get(select).should('be.visible').select(option)
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the SDV plan message {string}
+ * @param {string} text - message text
+ * @description verifies the message shown on the SDV Plan page after a change
+ */
+Given('I should see the SDV plan message {string}', (text) => {
+    cy.get('#cctc-sdv-plan-message').should('be.visible').and('contain', text)
+})
+
+
+// Finds the SDV dashboard forms-table row for a form instance and checks its SDV status. event is null for a classic
+// project; otherwise the Event cell must be the event name, optionally followed by its arm, e.g. "Event 2 (Arm 1: Arm 1)".
+const dashboardColumn = ($rows, name) => [...$rows[0].querySelectorAll('th')].map((th) => th.textContent.trim()).indexOf(name)
+
+function dashboardRow($rows, record, event, form, instance) {
+    const col = (name) => dashboardColumn($rows, name)
+    return [...$rows].slice(1).find((tr) => {
+        const cells = [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())
+        const eventCell = cells[col('Event')] ?? ''
+        return cells[col('Record')] === record && cells[col('Form')] === form && cells[col('Instance')] === String(instance)
+            && (event === null || eventCell === event || eventCell.startsWith(`${event} (`))
+    })
+}
+
+const dashboardRowName = (record, event, form, instance) =>
+    `dashboard row for record ${record}${event ? ', ' + event : ''}, ${form} #${instance}`
+
+function checkDashboardStatus(status, record, event, form, instance) {
+    cy.get('#cctc-sdv-forms-table tr').should(($rows) => {
+        const match = dashboardRow($rows, record, event, form, instance)
+        expect(match, dashboardRowName(record, event, form, instance)).to.exist
+        expect(match.querySelectorAll('td')[dashboardColumn($rows, 'SDV status')].textContent).to.contain(status)
+    })
+}
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I open the form from the SDV dashboard for the record {string} event {string} form {string} instance {int}
+ * @param {string} record - record id
+ * @param {string} event - event name as shown on the dashboard, without its arm, e.g. 'Event 2'
+ * @param {string} form - form name as shown on the dashboard, e.g. 'Text Validation'
+ * @param {int} instance - form instance (1 for a form that does not repeat)
+ * @description clicks the record link in the matching row of the SDV dashboard forms table, which opens that form
+ */
+Given('I open the form from the SDV dashboard for the record {string} event {string} form {string} instance {int}', (record, event, form, instance) => {
+    cy.get('#cctc-sdv-forms-table tr')
+        .should(($rows) => { expect(dashboardRow($rows, record, event, form, instance), dashboardRowName(record, event, form, instance)).to.exist })
+        .then(($rows) => { cy.wrap(dashboardRow($rows, record, event, form, instance)).find('td a').first().click() })
+    cy.get('#cctc-sdv-panel').should('exist')
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the SDV dashboard status {string} for the record {string} form {string} instance {int}
+ * @param {string} status - e.g. 'SDV pending', 'SDV complete', 'Re-verification required'
+ * @param {string} record - record id
+ * @param {string} form - form name as shown on the dashboard, e.g. 'Text Validation'
+ * @param {int} instance - form instance (1 for a form that does not repeat)
+ * @description verifies the SDV status of one form instance in the SDV dashboard forms table, in a classic project.
+ * In a longitudinal project use the step with an event, since the same form instance appears once per event.
+ */
+Given('I should see the SDV dashboard status {string} for the record {string} form {string} instance {int}', (status, record, form, instance) => {
+    checkDashboardStatus(status, record, null, form, instance)
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the SDV dashboard status {string} for the record {string} event {string} form {string} instance {int}
+ * @param {string} status - e.g. 'SDV pending', 'SDV complete', 'Re-verification required'
+ * @param {string} record - record id
+ * @param {string} event - event name as shown on the dashboard, without its arm, e.g. 'Event 2'
+ * @param {string} form - form name as shown on the dashboard, e.g. 'Text Validation'
+ * @param {int} instance - form instance (1 for a form that does not repeat)
+ * @description verifies the SDV status of one form instance in one event in the SDV dashboard forms table
+ */
+Given('I should see the SDV dashboard status {string} for the record {string} event {string} form {string} instance {int}', (status, record, event, form, instance) => {
+    checkDashboardStatus(status, record, event, form, instance)
+})
+
+
+// minimal RFC 4180 CSV parser: quoted cells may hold commas, quotes ("") and line breaks
+const parseCsv = (text) => {
+    const rows = []
+    let row = [], cell = '', quoted = false
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i]
+        if (quoted) {
+            if (c === '"' && text[i + 1] === '"') { cell += '"'; i++ }
+            else if (c === '"') quoted = false
+            else cell += c
+        } else if (c === '"') quoted = true
+        else if (c === ',') { row.push(cell); cell = '' }
+        else if (c === '\n' || c === '\r') {
+            if (c === '\r' && text[i + 1] === '\n') i++
+            row.push(cell); rows.push(row); row = []; cell = ''
+        } else cell += c
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row) }
+    return rows
+}
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the following rows in the SDV export {string}:
+ *   | record | form            | sdv_status   |
+ *   | 1-1    | text_validation | SDV complete |
+ * @param {string} label - the export link's label on the current dashboard tab, 'Export all' or 'Export (filtered)'
+ * @param {DataTable} dataTable - a header row of CSV column names, then the rows the export must contain
+ * @description downloads the CSV export of the current SDV dashboard tab and verifies that every given row matches a
+ *   row of the export in the named columns (exactly; other columns are ignored)
+ */
+Given('I should see the following rows in the SDV export {string}:', (label, dataTable) => {
+    const expected = dataTable.hashes()
+    cy.contains('a', label).invoke('attr', 'href').then((href) => {
+        cy.request(href).then((resp) => {
+            const [header, ...rows] = parseCsv(resp.body.replace(/^﻿/, ''))
+            const records = rows.filter((r) => r.length > 1).map((r) => Object.fromEntries(header.map((h, i) => [h, r[i]])))
+            expected.forEach((exp) => {
+                const found = records.some((rec) => Object.entries(exp).every(([k, v]) => {
+                    expect(header, 'SDV export columns').to.include(k)
+                    return rec[k] === v
+                }))
+                expect(found, `SDV export row ${JSON.stringify(exp)}`).to.be.true
+            })
+        })
+    })
+})
+
+
+/**
+ * @module ExternalModule
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I close the dialog box for the external module {string}
+ * @param {string} name - Name of external module
+ * @description Close the dialog box for the external module
+ */
+Given("I close the dialog box for the external module {string}", (name) => {
+    cy.get('.modal-dialog').contains(name).parents('div[class="modal-header"]').within(() => {
+        cy.get('button[class=close]').click()
     })
 })
