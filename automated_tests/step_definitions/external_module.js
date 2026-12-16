@@ -439,11 +439,30 @@ function checkDashboardStatus(status, record, event, form, instance) {
  * @description clicks the record link in the matching row of the SDV dashboard forms table, which opens that form
  */
 Given('I open the form from the SDV dashboard for the record {string} event {string} form {string} instance {int}', (record, event, form, instance) => {
+    openFromDashboard(record, event, form, instance)
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I open the form from the SDV dashboard for the record {string} form {string} instance {int}
+ * @param {string} record - record id
+ * @param {string} form - form name as shown on the dashboard, e.g. 'Data Types'
+ * @param {int} instance - form instance (1 for a form that does not repeat)
+ * @description clicks the record link in the matching row of the SDV dashboard forms table, in a classic project.
+ * In a longitudinal project use the step with an event, since the same form instance appears once per event.
+ */
+Given('I open the form from the SDV dashboard for the record {string} form {string} instance {int}', (record, form, instance) => {
+    openFromDashboard(record, null, form, instance)
+})
+
+function openFromDashboard(record, event, form, instance) {
     cy.get('#cctc-sdv-forms-table tr')
         .should(($rows) => { expect(dashboardRow($rows, record, event, form, instance), dashboardRowName(record, event, form, instance)).to.exist })
         .then(($rows) => { cy.wrap(dashboardRow($rows, record, event, form, instance)).find('td a').first().click() })
     cy.get('#cctc-sdv-panel').should('exist')
-})
+}
 
 
 /**

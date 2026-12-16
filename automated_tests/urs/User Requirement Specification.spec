@@ -12,4 +12,19 @@ E.131.1100 - The system shall allow monitors to unverify a verified field, and t
 E.131.1200 - The system shall set a form marked SDV complete back to 'Re-verification required' when its data changes, according to the configured trigger: any field on the form changed; the changed field requires SDV; the changed field has been queried before; the changed field has been queried before or requires SDV; or never (a changed verified field still loses its verification). The trigger 'the changed field had been verified' is tested in E.131.700.
 E.131.1300 - The system shall export the SDV dashboard's forms and monitor queries as CSV files, and shall let monitors sync the dashboard to find data changed outside data entry (sending completed forms back for re-verification) and to clear the SDV status of deleted records.
 E.131.1400 - The system shall let monitors set every field on a form to one SDV requirement (required, optional, excluded, or back to the default from the action tags) from the SDV plan page, for all records; a form marked SDV complete in which a newly required field is not verified shall be set to 'Re-verification required'.
-E.131.1500 - The system shall support SDV of each saved form instance in classic (non-longitudinal) projects with repeating instruments and data access groups, and in longitudinal projects without data access groups, listing each form instance separately on the SDV dashboard. (Longitudinal projects with repeating events and data access groups are tested in E.131.700 to E.131.1400.)
+E.131.1500 - The system shall support Source Data Verification for projects utilizing Repeating Events with Double Arm configurations and DAGs.
+E.131.1600 - The system shall support Source Data Verification for projects utilizing Repeating Events with Double Arm configurations and without DAGs.
+E.131.1700 - The system shall support Source Data Verification for projects utilizing Repeating Events with Single Arm configurations and DAGs.
+E.131.1800 - The system shall support Source Data Verification for projects utilizing Repeating Events with Single Arm configurations and without DAGs.
+E.131.1900 - The system shall support Source Data Verification for projects utilizing Non-repeating Events with Double Arm configurations and DAGs.
+E.131.2000 - The system shall support Source Data Verification for projects utilizing Non-repeating Events with Double Arm configurations and without DAGs.
+E.131.2100 - The system shall support Source Data Verification for projects utilizing Non-repeating Events with Single Arm configurations and DAGs.
+E.131.2200 - The system shall support Source Data Verification for projects utilizing Non-repeating Events with Single Arm configurations and without DAGs.
+E.131.2300 - The system shall support Source Data Verification for projects utilizing Repeating Instruments with Double Arm configurations and DAGs.
+E.131.2400 - The system shall support Source Data Verification for projects utilizing Repeating Instruments with Double Arm configurations and without DAGs.
+E.131.2500 - The system shall support Source Data Verification for projects utilizing Repeating Instruments with Single Arm configurations and DAGs.
+E.131.2600 - The system shall support Source Data Verification for projects utilizing Repeating Instruments with Single Arm configurations and without DAGs.
+E.131.2700 - The system shall support Source Data Verification for Non-longitudinal projects utilizing Repeating Instruments and with DAGs.
+E.131.2800 - The system shall support Source Data Verification for Non-longitudinal projects utilizing Repeating Instruments and without DAGs.
+E.131.2900 - The system shall support Source Data Verification for Non-longitudinal projects utilizing Non-repeating Instruments and with DAGs.
+E.131.3000 - The system shall support Source Data Verification for Non-longitudinal projects utilizing Non-repeating Instruments and without DAGs.
