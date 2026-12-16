@@ -1,4 +1,4 @@
-Feature: E.131.900 - The system shall support the full monitor query lifecycle: a query needs text and a response needs a response code; a field has only one active query at a time; data entry users respond, while only monitors accept, re-raise (with new or the same text) or close a query, with or without a response; raising a query on a verified field removes its verification; accepting can leave the field unverified; an active query stops the form being marked SDV complete; marking a form SDV not required closes its active queries; query text is shown exactly as entered; and the SDV dashboard lists queries filtered by status, response and text.
+Feature: E.131.900 - The system shall support the full monitor query lifecycle: a query needs text and a response needs a response code; a field has only one active query at a time; data entry users respond, while only monitors accept, re-raise or close a query, with or without a response; raising a query on a verified field removes its verification; accepting can leave the field unverified; an active query stops the form being marked SDV complete; marking a form SDV not required closes its active queries; query text is shown exactly as entered; and the SDV dashboard lists queries filtered by status, response and text.
 
   As a monitor
   I want to raise, re-raise and close monitor queries with the site
@@ -289,6 +289,7 @@ Feature: E.131.900 - The system shall support the full monitor query lifecycle: 
     And I click on the link labeled "Record Status Dashboard"
     And I click on the link labeled "1-1"
     When I click the bubble to select a record for the "Text Validation" longitudinal instrument on event "Event 2"
+    Then I should see "Active queries: 1"
     When I click on the button labeled "Mark SDV not required"
     And I enter "Monitoring status not checked at this visit" as the SDV reason
     And I click on the button labeled "Confirm not required"
@@ -344,3 +345,19 @@ Feature: E.131.900 - The system shall support the full monitor query lifecycle: 
     And I should see "SDV: monitor query accepted"
     And I should see "SDV: form marked SDV not required"
     And I logout
+
+  Scenario: E.131.100 - Disable external module
+    # Disabling the module in a project, and its Logging entries, are tested in E.131.100
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "Control Center"
+    And I click on the link labeled "Manage"
+    Then I should see "Source Data Verification - v1.0.0"
+    When I click on the button labeled "Disable"
+    Then I should see "Disable module?"
+    When I click on the button labeled "Disable module"
+    Then I should NOT see "Source Data Verification - v1.0.0"
+    And I logout
+
+    # Verify no exceptions are thrown in the system
+    Given I open Email
+    Then I should NOT see an email with subject "REDCap External Module Hook Exception - source_data_verification"
