@@ -406,10 +406,13 @@ class Repository
         }
         if (($flt['required_verified'] ?? '') !== '') {
             // Required fields differ per form, so there is one clause per instrument. A form with no required
-            // fields matches none of the options.
+            // fields has nothing left to verify, so it counts as all verified (0 / 0) and is never partly or none.
             $conds = [];
             foreach ($flt['required_fields'] ?? [] as $instrument => $fields) {
-                if (empty($fields)) continue;
+                if (empty($fields)) {
+                    if ($flt['required_verified'] === 'all') { $conds[] = 'f.instrument = ?'; $p[] = (string)$instrument; }
+                    continue;
+                }
                 $n = count($fields);
                 $cmp = match ($flt['required_verified']) {
                     'all' => "= $n",
