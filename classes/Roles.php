@@ -39,15 +39,19 @@ class Roles
         return $this->isMonitor || $this->isDataEntry || $this->isDataManager;
     }
 
+    // Form rights are either the legacy values (0 no access, 1 view & edit, 2 read-only, 3 edit survey responses) or,
+    // in newer REDCap versions (e.g. 17.5.9), a bitmask from 128 (128 no access, 129 read-only, 130 view & edit,
+    // +8 edit survey responses, +16 delete). UserRights::hasDataViewingRights() decodes both.
     public function canViewForm(string $instrument): bool
     {
-        return $this->isSuperUser || (int)($this->formRights[$instrument] ?? 0) > 0;
+        return $this->isSuperUser
+            || !\UserRights::hasDataViewingRights($this->formRights[$instrument] ?? 0, 'no-access');
     }
 
-    // Form rights 1 (view & edit) and 3 (edit survey responses) allow editing; 2 is read-only
     public function canEditForm(string $instrument): bool
     {
-        return $this->isSuperUser || in_array((int)($this->formRights[$instrument] ?? 0), [1, 3], true);
+        return $this->isSuperUser
+            || \UserRights::hasDataViewingRights($this->formRights[$instrument] ?? 0, 'view-edit');
     }
 
     public function canRespond(Settings $settings, string $instrument): bool
