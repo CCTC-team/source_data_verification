@@ -91,6 +91,18 @@ Feature: E.131.800 - The system shall provide an SDV dashboard of form SDV statu
     When I click on the link labeled "SDV Dashboard"
     And I select "SDV complete" on the dropdown field labeled "SDV status"
     Then I should see 1 row in the SDV dashboard
+
+    # VERIFY - required verified filter (only 1-1 Text Validation has verified fields)
+    When I click on the link labeled "Reset"
+    And I select "All verified" on the dropdown field labeled "Required verified"
+    Then I should see 1 row in the SDV dashboard
+    And I should see a link labeled "1-1"
+    When I select "Partly verified" on the dropdown field labeled "Required verified"
+    Then I should see "No forms match these filters."
+    When I select "None verified" on the dropdown field labeled "Required verified"
+    Then I should see a link labeled "2-1"
+    When I select "SDV complete" on the dropdown field labeled "SDV status"
+    Then I should see "No forms match these filters."
     When I click on the link labeled "Summary"
     Then I should see "Site: DAG1"
     And I should see "Site: DAG2"

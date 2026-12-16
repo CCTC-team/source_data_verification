@@ -139,8 +139,8 @@ Each clearance is logged as `SDV: status cleared after form data was deleted`.
 #### SDV Dashboard ####
 
 - **Forms tab** — every saved form instance that needs SDV, with SDV status, required fields verified, active queries
-  and last activity. Filter by record, site, event, form, status, active queries, user and date. Paged, with CSV
-  export of the filtered list or everything.
+  and last activity. Filter by record, site, event, form, status, active queries, required fields verified (all,
+  partly or none), user and date. Paged, with CSV export of the filtered list or everything.
 - **Queries tab** — all monitor queries with status, latest query text and response. Filter by record, site, form,
   field, status, response, raising user, text and date. CSV export includes each query's full thread.
 - **Summary tab** — counts per form and status, per site, with % done (complete or not required). Counts link to the

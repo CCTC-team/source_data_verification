@@ -8,6 +8,8 @@ namespace CCTC\SourceDataVerificationModule\Classes;
 class Dashboard
 {
     public const PAGE_SIZES = [25, 50, 100, 250];
+    // Options of the Forms tab's "Required verified" filter
+    public const REQUIRED_VERIFIED_LABELS = ['all' => 'All verified', 'some' => 'Partly verified', 'none' => 'None verified'];
     private const SYNC_INTERVAL_SECONDS = 300;
 
     public array $groups;
@@ -76,6 +78,8 @@ class Dashboard
         $instrument = self::str($in, 'form');
         $event = self::str($in, 'event', 10);
         $openq = self::str($in, 'openq', 3);
+        $reqv = self::str($in, 'reqv', 4);
+        $reqv = isset(self::REQUIRED_VERIFIED_LABELS[$reqv]) ? $reqv : '';
         return [
             'record' => self::str($in, 'record'),
             'group_id' => $this->groupFilter($in),
@@ -84,10 +88,22 @@ class Dashboard
             'instruments' => $this->viewableInstruments(),
             'status' => isset(SdvService::STATUS_LABELS[$status]) ? $status : '',
             'open_queries' => in_array($openq, ['yes', 'no'], true) ? $openq : '',
+            'required_verified' => $reqv,
+            'required_fields' => $reqv === '' ? [] : $this->requiredFieldsByInstrument(),
             'user' => self::str($in, 'user', 255),
             'from' => self::date($in, 'from', '00:00:00'),
             'to' => self::date($in, 'to', '23:59:59'),
         ];
+    }
+
+    // instrument => the fields the SDV plan currently requires on it, for the "Required verified" filter
+    private function requiredFieldsByInstrument(): array
+    {
+        $out = [];
+        foreach (array_keys($this->proj->forms) as $instrument) {
+            $out[$instrument] = $this->plan->requiredFields($instrument);
+        }
+        return $out;
     }
 
     public function queryFilters(array $in): array

@@ -2,6 +2,7 @@
 
 namespace CCTC\SourceDataVerificationModule;
 
+use CCTC\SourceDataVerificationModule\Classes\Dashboard;
 use CCTC\SourceDataVerificationModule\Classes\SdvService;
 
 /** @var SourceDataVerificationModule $module */
@@ -98,7 +99,8 @@ if ($tab === 'forms') {
     echo "<form method='get' class='blue' style='padding: 8px; max-width: 1100px'>$hidden<table class='cctc-sdv-filters'><tr>
             <td>Record</td><td>{$text('record', $flt['record'])}</td>
             <td>SDV status</td><td>{$select('status', SdvService::STATUS_LABELS, $flt['status'], 'Any')}</td>
-            <td>Active queries</td><td>{$select('openq', ['yes' => 'Yes', 'no' => 'No'], $flt['open_queries'], 'Any')}</td></tr><tr>
+            <td>Active queries</td><td>{$select('openq', ['yes' => 'Yes', 'no' => 'No'], $flt['open_queries'], 'Any')}</td>
+            <td>Required verified</td><td>{$select('reqv', Dashboard::REQUIRED_VERIFIED_LABELS, $flt['required_verified'], 'Any')}</td></tr><tr>
             <td>Form</td><td>{$select('form', $formOptions, $flt['instrument'], 'All forms')}</td>";
     echo $proj->longitudinal ? "<td>Event</td><td>{$select('event', $eventOptions, $flt['event_id'], 'All events')}</td>" : "<td></td><td></td>";
     echo $siteOptions ? "<td>Site (DAG)</td><td>{$select('site', $siteOptions, $flt['group_id'], 'All sites')}</td>" : "<td></td><td></td>";
