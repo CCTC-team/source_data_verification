@@ -380,7 +380,8 @@ class Repository
 
     /**
      * @param array $flt keys: record, group_id, event_id, instrument, instruments (viewable forms, null = all), status,
-     *                   open_queries (yes/no), user, from, to
+     *                   open_queries (yes/no), required_verified (all/some/none) with required_fields
+     *                   (instrument => required field names), user, from, to
      * @return array{0:string,1:array} where-clause and params for sdv_form f
      */
     private function formWhere(array $flt): array
@@ -402,6 +403,26 @@ class Repository
             $w[] = ($flt['open_queries'] === 'yes' ? '' : 'not ') . 'exists (select 1 from ' . self::QUERY . " q
                     where q.project_id = f.project_id and q.record = f.record and q.event_id = f.event_id
                       and q.instance = f.instance and q.instrument = f.instrument and q.status <> 'closed')";
+        }
+        if (($flt['required_verified'] ?? '') !== '') {
+            // Required fields differ per form, so there is one clause per instrument. A form with no required
+            // fields matches none of the options.
+            $conds = [];
+            foreach ($flt['required_fields'] ?? [] as $instrument => $fields) {
+                if (empty($fields)) continue;
+                $n = count($fields);
+                $cmp = match ($flt['required_verified']) {
+                    'all' => "= $n",
+                    'none' => '= 0',
+                    default => 'between 1 and ' . ($n - 1),
+                };
+                $conds[] = '(f.instrument = ? and (select count(*) from ' . self::FIELD . " v
+                    where v.project_id = f.project_id and v.record = f.record and v.event_id = f.event_id
+                      and v.instrument = f.instrument and v.instance = f.instance and v.status = 'verified'
+                      and v.field_name in (" . self::in($fields) . ")) $cmp)";
+                array_push($p, (string)$instrument, ...$fields);
+            }
+            $w[] = $conds ? '(' . implode(' or ', $conds) . ')' : '1 = 0';
         }
         return [implode(' and ', $w), $p];
     }
