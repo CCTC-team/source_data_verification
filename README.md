@@ -27,6 +27,11 @@ dropped (disabling or upgrading the module keeps the full SDV history).
 
 Tested with REDCap 14.7.0 on MariaDB 10.11 and PHP 8.2. Requires PHP 8.1+.
 
+**Treat the `sdv_*` tables as being as sensitive as the study data.** The stored hashes are not copies of the values, but
+they are not encrypted either. For a field with few possible answers (yes/no, a 1-5 scale, coded choices), someone who
+can read the tables can hash each possible answer and find the one that matches. Query messages can also contain
+participant data. Give database access, backups and exports of these tables the same protection as REDCap's data tables.
+
 #### Project configuration ####
 
 | Setting | Purpose |
@@ -64,8 +69,10 @@ SDV Plan page's **Change history** tab, which can be filtered by form, field, us
 
 On the SDV Plan page, **Set all fields on this form to** gives every field on a form the same requirement in one step,
 for example to fully verify an eligibility form or to switch SDV off for a whole form.
-- *Required*, *Optional* and *Excluded* store an override on each field, including fields with the ignore tag. After
-  that, changing those fields' action tags in the Online Designer has no effect.
+- *Required* and *Optional* leave fields with the ignore tag as they are, and the page names them. A monitor can still
+  change such a field on its own.
+- *Required*, *Optional* and *Excluded* store an override on each field they change to something other than its default.
+  After that, changing those fields' action tags in the Online Designer has no effect.
 - *Default (from action tags)* removes the form's overrides, so the action tags decide again.
 - One audit entry is written per field that changes, and one Logging entry for the whole change
   (`SDV: plan changed for whole form`).
@@ -132,11 +139,15 @@ marked **SDV complete** returns to **Re-verification required** depends on the t
 | Trigger | A complete form needs re-verification when |
 |---|---|
 | verified (recommended) | a field that had been verified changed |
-| always | any field on the form changed |
+| always | any field on the form changed, other than an excluded field |
 | required | a field that requires SDV changed |
 | previously_queried | a field that has been queried before changed |
 | previously_queried_or_required | either of the two above |
 | never | never (fields still lose their verification) |
+
+A change to a field that is **excluded** from SDV doesn't send a complete form back, unless the field had been verified
+before it was excluded and the trigger acts on verified fields. If the field is later made optional or required, its
+value is compared again with the value it had when the form was marked complete.
 
 Changes are detected:
 

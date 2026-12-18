@@ -260,9 +260,16 @@ if ($canEdit) {
                 var requirement = sel.value;
                 if (!requirement) return;
                 var table = document.querySelector('table.cctc-sdv-table[data-instrument="' + instrument + '"]');
-                var n = table.querySelectorAll('select.cctc-sdv-plan-select').length;
+                // required and optional leave fields with the ignore action tag (default: excluded) as they are
+                var ignored = requirement !== 'required' && requirement !== 'optional' ? [] :
+                    Array.from(table.querySelectorAll('select.cctc-sdv-plan-select[data-default="excluded"]')).map(function (s) {
+                        return s.getAttribute('data-field');
+                    });
+                var ignoredText = ignored.length ? ' Left unchanged because of the ignore action tag: ' + ignored.join(', ') + '.' : '';
+                var n = table.querySelectorAll('select.cctc-sdv-plan-select').length - ignored.length;
                 var label = requirement === 'default' ? 'their default (from action tags)' : '"' + requirement + '"';
-                if (!confirm('Set the SDV requirement of all ' + n + ' field(s) on "' + instrument + '" to ' + label + ' on ALL records?'
+                if (!confirm('Set the SDV requirement of ' + (ignored.length ? '' : 'all ') + n + ' field(s) on "' + instrument + '" to ' + label + ' on ALL records?'
+                        + ignoredText
                         + (requirement === 'required' || requirement === 'default' ? REVERIFY_WARNING : '')
                         + (AUTO_NOT_REQUIRED && excludesAll(table, null, requirement) ? NOT_REQUIRED_WARNING : ''))) {
                     sel.value = '';
@@ -284,7 +291,7 @@ if ($canEdit) {
                     });
                     recount(table);
                     setOpenForms(instrument, resp.openAllExcluded);
-                    show('All fields on ' + instrument + ' set to ' + (requirement === 'default' ? 'their default' : requirement) + '.'
+                    show('All fields on ' + instrument + ' set to ' + (requirement === 'default' ? 'their default' : requirement) + '.' + ignoredText
                         + reverifiedText(resp.reverified) + notRequiredText(resp.notRequired) + restoredText(resp.restored)
                         + openText(resp.openAllExcluded), false);
                 }).catch(function (err) {
