@@ -72,11 +72,11 @@ Feature: E.131.3100 - The system shall let an administrator choose that, when a 
     And I select the SDV plan requirement "Required" for all fields on the form "text_validation"
     Then I should see the SDV plan message "1 form marked SDV complete now needs re-verification."
 
-    # a form marked SDV complete with every field verified
+    # a form marked SDV complete with every required field verified
     When I click on the link labeled "SDV Dashboard"
     And I open the form from the SDV dashboard for the record "1-1" event "Event 1 (Arm 1: Arm 1)" form "Text Validation" instance 2
     And I click on the button labeled "Verify all required fields"
-    Then I should see the SDV message "4 fields verified."
+    Then I should see the SDV message "3 fields verified."
     When I click on the button labeled "Mark SDV complete"
     Then I should see the SDV form status "SDV complete"
 
@@ -110,7 +110,7 @@ Feature: E.131.3100 - The system shall let an administrator choose that, when a 
     Then I should see the following rows at the top of the SDV history:
       | User       | Action                       | Status                  | Detail                                                                                          |
       | test_user4 | Form marked SDV not required | reverify → not_required | reason: SDV plan changed: every field on this form is excluded from SDV; source: SDV plan changed |
-      | test_user4 | Re-verification required     | complete → reverify     | changed fields: text_validation_crfver, text_validation_monstat; trigger: plan changed; source: SDV plan changed |
+      | test_user4 | Re-verification required     | complete → reverify     | changed fields: text_validation_monstat; trigger: plan changed; source: SDV plan changed |
 
     # VERIFY - the query on the form left open is still open
     When I click on the link labeled "SDV Dashboard"
@@ -129,7 +129,7 @@ Feature: E.131.3100 - The system shall let an administrator choose that, when a 
     And I click on the SDV button labeled "Verify" for the field "ptname"
     Then I should see the SDV form status "SDV in progress"
 
-    # VERIFY - every field optional: no field requires SDV, but the form is not set to SDV not required
+    # VERIFY - every field optional, except data_types_crfver, which its ignore action tag keeps excluded: no field requires SDV, but the form is not set to SDV not required
     When I click on the link labeled "SDV Plan"
     And I select the SDV plan requirement "Optional" for all fields on the form "data_types"
     Then I should see the SDV plan message "All fields on data_types set to optional."
@@ -139,7 +139,6 @@ Feature: E.131.3100 - The system shall let an administrator choose that, when a 
 
     # VERIFY - the form is set to SDV not required only when its last field is excluded
     When I click on the link labeled "SDV Plan"
-    And I select the SDV plan requirement "excluded" for the field "data_types_crfver"
     And I select the SDV plan requirement "excluded" for the field "ptname"
     And I select the SDV plan requirement "excluded" for the field "notesbox"
     And I select the SDV plan requirement "excluded" for the field "multiple_dropdown_auto"

@@ -1,4 +1,4 @@
-Feature: E.131.1200 - The system shall set a form marked SDV complete back to 'Re-verification required' when its data changes, according to the configured trigger: any field on the form changed; the changed field requires SDV; the changed field has been queried before; the changed field has been queried before or requires SDV; or never (a changed verified field still loses its verification). The trigger 'the changed field had been verified' is tested in E.131.700.
+Feature: E.131.1200 - The system shall set a form marked SDV complete back to 'Re-verification required' when its data changes, according to the configured trigger: any field on the form changed, other than a field excluded from SDV; the changed field requires SDV; the changed field has been queried before; the changed field has been queried before or requires SDV; or never (a changed verified field still loses its verification). The trigger 'the changed field had been verified' is tested in E.131.700.
 
   As a REDCap administrator
   I want to choose which data changes send a completed form back for re-verification
@@ -69,6 +69,24 @@ Feature: E.131.1200 - The system shall set a form marked SDV complete back to 'R
     When I click on the button labeled "Verify all required fields"
     Then I should see the SDV message "2 fields verified."
     When I click on the button labeled "Mark SDV complete"
+    Then I should see the SDV form status "SDV complete"
+
+    # VERIFY - a change to a field excluded from SDV leaves the form complete when the form is saved
+    When I clear field and enter "7" into the input field labeled "CRF Versioning"
+    And I select the submit option labeled "Save & Stay" on the Data Collection Instrument
+    Then I should see "successfully edited."
+    And I should see the SDV form status "SDV complete"
+
+    # VERIFY - and when the change comes from a data import and is checked by the dashboard's sync
+    Given I click on the link labeled "Data Import Tool"
+    And I upload a "csv" format file located at "fixtures/import_files/E.131.1200 - Excluded field changed by import.csv", by clicking the button near "Select your CSV data file" to browse for the file, and clicking the button labeled "Upload File" to upload the file
+    And I click on the button labeled "Import Data"
+    Then I should see "Import Successful!"
+    When I click on the link labeled "SDV Dashboard"
+    And I click on the button labeled "Sync now"
+    Then I should see "Sync complete"
+    And I should see the SDV dashboard status "SDV complete" for the record "1-1" event "Event 2" form "Text Validation" instance 1
+    When I open the form from the SDV dashboard for the record "1-1" event "Event 2" form "Text Validation" instance 1
     Then I should see the SDV form status "SDV complete"
 
     # VERIFY - a change to a field that is neither required nor verified sends the form back

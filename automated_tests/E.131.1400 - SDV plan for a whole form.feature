@@ -1,4 +1,4 @@
-Feature: E.131.1400 - The system shall let monitors set every field on a form to one SDV requirement (required, optional, excluded, or back to the default from the action tags) from the SDV plan page, for all records; a form marked SDV complete in which a newly required field is not verified shall be set to 'Re-verification required'; when every field on a form is excluded, the SDV plan page shall show how many forms of it are still open.
+Feature: E.131.1400 - The system shall let monitors set every field on a form to one SDV requirement (required, optional, excluded, or back to the default from the action tags) from the SDV plan page, for all records, leaving fields with the ignore action tag as they are when the form is set to required or optional; a form marked SDV complete in which a newly required field is not verified shall be set to 'Re-verification required'; when every field on a form is excluded, the SDV plan page shall show how many forms of it are still open.
 
   As a monitor
   I want to change the SDV requirement of a whole form in one step
@@ -68,18 +68,25 @@ Feature: E.131.1400 - The system shall let monitors set every field on a form to
     When I click on the button labeled "Mark SDV complete"
     Then I should see the SDV form status "SDV complete"
 
-    # VERIFY - setting every field to required sends the completed form back for re-verification
+    # VERIFY - setting every field to required sends the completed form back for re-verification, and leaves the field
+    # with the ignore action tag (text_validation_crfver) excluded
     When I click on the link labeled "SDV Plan"
     And I select the SDV plan requirement "Required" for all fields on the form "text_validation"
     Then I should see the SDV plan message "All fields on text_validation set to required."
+    And I should see the SDV plan message "Left unchanged because of the ignore action tag: text_validation_crfver."
     And I should see the SDV plan message "1 form marked SDV complete now needs re-verification."
     When I click on the link labeled "SDV Dashboard"
     Then I should see the SDV dashboard status "Re-verification required" for the record "1-1" event "Event 2" form "Text Validation" instance 1
     When I open the form from the SDV dashboard for the record "1-1" event "Event 2" form "Text Validation" instance 1
     Then I should see the SDV form status "Re-verification required"
-    And I should see "Required fields verified: 2 / 4"
+    And I should see "Required fields verified: 2 / 3"
     And I should see the SDV badge "SDV required" for the field "text_validation_monstat"
-    And I should see the SDV badge "SDV required" for the field "text_validation_crfver"
+    And I should see the SDV badge "Excluded from SDV" for the field "text_validation_crfver"
+
+    # VERIFY - a field with the ignore action tag can still be set to required on its own
+    When I click on the link labeled "SDV Plan"
+    And I select the SDV plan requirement "required" for the field "text_validation_crfver"
+    Then I should see the SDV plan message "SDV requirement of text_validation_crfver set to required."
 
     # VERIFY - setting every field to excluded removes them all from SDV
     When I click on the link labeled "SDV Plan"
@@ -104,6 +111,7 @@ Feature: E.131.1400 - The system shall let monitors set every field on a form to
     # every field optional: none requires SDV, but optional fields can still be verified, so the form is not counted
     When I select the SDV plan requirement "Optional" for all fields on the form "text_validation"
     Then I should see the SDV plan message "All fields on text_validation set to optional."
+    And I should see the SDV plan message "Left unchanged because of the ignore action tag: text_validation_crfver."
     And I should NOT see the SDV plan open-forms count for the form "text_validation"
     When I click on the link labeled "SDV Plan"
     Then I should NOT see the SDV plan open-forms count for the form "text_validation"
