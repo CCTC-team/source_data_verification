@@ -239,6 +239,8 @@ class SdvService
             $snapshot = json_decode($form['snapshot'], true) ?: [];
             $blank = ValueHasher::hash([]);
             foreach ($loaded['hashes'] as $field => $hash) {
+                // a field excluded from SDV now is ignored, even though the snapshot holds its hash
+                if (($loaded['plan'][$field]['requirement'] ?? null) === SdvPlan::EXCLUDED) continue;
                 if (($snapshot[$field] ?? $blank) !== $hash) $candidates[] = $field;
             }
             $candidates = array_values(array_unique($candidates));
@@ -493,7 +495,8 @@ class SdvService
     }
 
     /**
-     * Sets the SDV requirement of every field on an instrument project-wide, as one change.
+     * Sets the SDV requirement of every field on an instrument project-wide, as one change. 'required' and 'optional'
+     * leave fields with the ignore action tag as they are: those change only one at a time, through setPlan().
      * @return array{0: array<string, array>, 1: int, 2: int, 3: int}
      *         [field => updated plan entry, complete forms sent back for re-verification, forms set to 'SDV not required',
      *          forms restored to their previous status]
@@ -502,6 +505,14 @@ class SdvService
     {
         $fields = isset($this->proj->forms[$instrument]) ? $this->plan->sdvFieldNames($instrument) : [];
         if (empty($fields)) throw new SdvException("Form '$instrument' has no fields that can take part in SDV.");
+        if (in_array($requirement, [SdvPlan::REQUIRED, SdvPlan::OPTIONAL], true)) {
+            // the ignore tag is the only way a field's default is 'excluded'
+            $plan = $this->plan->forInstrument($instrument);
+            $fields = array_values(array_filter($fields, fn($f) => $plan[$f]['default'] !== SdvPlan::EXCLUDED));
+            if (empty($fields)) {
+                throw new SdvException("Every field on '$instrument' has the ignore action tag. Change the fields one at a time instead.");
+            }
+        }
         [$infos, $changed, $reverified, $notRequired, $restored] = $this->applyPlan($instrument, $fields, $requirement, $user);
         if (!empty($changed)) {
             $this->logEvent('SDV: plan changed for whole form', null, [
@@ -839,7 +850,7 @@ class SdvService
     }
 
     /**
-     * Complete forms where any SDV field differs from the completion snapshot. Only needed when the trigger
+     * Complete forms where any SDV field that is not excluded differs from the completion snapshot. Only needed when the trigger
      * can fire on fields that were not verified; otherwise the verified-field check covers every case.
      * @return array<string, array> form key => row
      */
@@ -849,7 +860,7 @@ class SdvService
         $affected = [];
         $blank = ValueHasher::hash([]);
         foreach ($this->plan->instrumentsRequiringSdv() as $instrument) {
-            $fields = $this->plan->sdvFieldNames($instrument);
+            $fields = array_keys(array_filter($this->plan->forInstrument($instrument), fn($f) => $f['requirement'] !== SdvPlan::EXCLUDED));
             [$forms, $valueRows] = $this->repo->completeFormsWithValues($instrument, $fields);
             $values = [];
             foreach ($valueRows as $v) {
