@@ -121,7 +121,12 @@ Given('I select the SDV requirement {string} for the field {string}', (requireme
  */
 Given('I select the SDV plan requirement {string} for the field {string}', (requirement, field) => {
     cy.on('window:confirm', () => true)
-    cy.get(`select.cctc-sdv-plan-select[data-field="${field}"]`).select(requirement)
+    const select = `select.cctc-sdv-plan-select[data-field="${field}"]`
+    // a form with no required fields starts collapsed: open its section first, as a user would
+    cy.get(select).closest('details').then(($details) => {
+        if (!$details.prop('open')) cy.wrap($details).find('summary').first().click()
+    })
+    cy.get(select).should('be.visible').select(requirement)
 })
 
 
@@ -399,6 +404,36 @@ Given('I select the SDV plan requirement {string} for all fields on the form {st
  */
 Given('I should see the SDV plan message {string}', (text) => {
     cy.get('#cctc-sdv-plan-message').should('be.visible').and('contain', text)
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the SDV plan open-forms count {int} for the form {string}
+ * @param {int} count - number of forms still open (SDV pending, in progress or re-verification required)
+ * @param {string} form - the form's unique name, e.g. 'text_validation'
+ * @description verifies the SDV Plan page reports how many forms are still open on a form whose fields are all
+ *   excluded from SDV
+ */
+Given('I should see the SDV plan open-forms count {int} for the form {string}', (count, form) => {
+    cy.get(`.cctc-sdv-plan-open-forms[data-instrument="${form}"]`)
+        .should('be.visible')
+        .and('have.attr', 'data-count', String(count))
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should NOT see the SDV plan open-forms count for the form {string}
+ * @param {string} form - the form's unique name, e.g. 'text_validation'
+ * @description verifies the SDV Plan page shows no open-forms count for the form (some field on it is not excluded,
+ *   or no form of it is still open)
+ */
+Given('I should NOT see the SDV plan open-forms count for the form {string}', (form) => {
+    cy.get('#cctc-sdv-plan-message').should('exist')
+    cy.get(`.cctc-sdv-plan-open-forms[data-instrument="${form}"]`).should('not.exist')
 })
 
 

@@ -177,8 +177,12 @@ var CctcSdvForm = (function () {
         });
         sel.addEventListener('change', function () {
             var value = sel.value;
+            // the change leaves every field on this form excluded, and the project then sets open forms to not required
+            var excludesAll = state.settings.autoNotRequired && value === 'excluded' && f.requirement !== 'excluded'
+                && Object.keys(state.fields).every(function (k) { return k === field || state.fields[k].requirement === 'excluded'; });
             if (!confirm('Change the SDV requirement of "' + field + '" to "' + value + '" for this field on ALL records?'
-                    + (value === 'required' ? '\n\nForms already marked SDV complete in which this field is not verified will be set to Re-verification required.' : ''))) {
+                    + (value === 'required' ? '\n\nForms already marked SDV complete in which this field is not verified will be set to Re-verification required.' : '')
+                    + (excludesAll ? '\n\nEvery field on this form will be excluded: forms on which SDV has started and that have no open queries will be set to SDV not required.' : ''))) {
                 sel.value = f.requirement;
                 return;
             }
@@ -366,7 +370,7 @@ var CctcSdvForm = (function () {
     var ACTION_LABELS = {
         field_verified: 'Field verified', field_unverified: 'Field verification removed', field_changed: 'Verified value changed',
         form_status: 'Form status changed', form_complete: 'Form marked SDV complete', form_not_required: 'Form marked SDV not required',
-        form_reopened: 'Form reopened', form_reverify: 'Re-verification required', form_state_cleared: 'SDV status cleared (form data deleted)', query_raised: 'Query raised',
+        form_reopened: 'Form reopened', form_status_restored: 'Form status restored', form_reverify: 'Re-verification required', form_state_cleared: 'SDV status cleared (form data deleted)', query_raised: 'Query raised',
         query_responded: 'Query responded', query_reraised: 'Query re-raised', query_accepted: 'Query accepted', query_closed: 'Query closed',
         query_raise_text: 'Query text', query_reraise_text: 'Re-raised query text', query_respond_text: 'Response',
         query_close_text: 'Close reason', query_accept_text: 'Accept note'

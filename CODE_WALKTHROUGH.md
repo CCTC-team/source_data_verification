@@ -64,7 +64,7 @@ The settings are defined in [config.json](config.json). The main ones are:
 - The **re-verification trigger**, which decides when a completed form drops back to "Re-verification required".
 
 [Settings.php](classes/Settings.php) loads all the settings in one call. When the config is saved, `validateSettings`
-([line 296](SourceDataVerificationModule.php#L296)) rejects a bad regex, a malformed ignore tag, or a role assigned to
+([line 343](SourceDataVerificationModule.php#L343)) rejects a bad regex, a malformed ignore tag, or a role assigned to
 two SDV roles. Each setting that changes is then written to the module log by `auditConfigurationChange`, which
 compares the new values with a stored snapshot.
 
@@ -100,7 +100,20 @@ Plan changes go through `SdvService::applyPlan()`, for both a single field (`set
 (`setPlanForInstrument`). In the same transaction as the override, `reverifyCompleteForms()` sets every `complete` form
 in which a **newly required** field is not verified to `reverify`, using
 `Repository::lockCompleteFormsMissingVerification()` to find and lock those form rows. So a form marked SDV complete
-always has every required field verified. Changes that make a field optional or excluded never change a form's status.
+always has every required field verified.
+
+`applyPlan()` holds a named lock per project and instrument, and re-reads the plan once it has it, so two plan changes
+on one form can't interleave. Making a field optional or excluded changes no form's status, except when the change
+takes the instrument into or out of "every field excluded":
+
+- **Into it**, with the `all-excluded-form-status` setting on `not_required`: `markOpenFormsNotRequired()` sets the open
+  forms on which SDV has started to `not_required`, skipping those with an active query. The audit row is the usual
+  `form_not_required`, with `"automatic": true` and the `previous_reason` in its detail.
+- **Out of it**, whatever the setting is: `restoreAutoNotRequired()` gives those forms their `old_status` back, with a
+  fixed reason, and writes `form_status_restored`. `Repository::lockAutoNotRequiredForms()` recognises them by their
+  latest status-changing audit row being the automatic one, so a form a monitor has changed since is left alone.
+
+Data dictionary changes don't go through `applyPlan()`, so they never trigger either step.
 
 ## 5. A user opens a data entry form
 
@@ -110,14 +123,14 @@ REDCap calls `redcap_data_entry_form` ([line 96](SourceDataVerificationModule.ph
    has no SDV fields.
 2. It builds a `FormContext` ([FormContext.php](classes/FormContext.php)). `fromInput()` checks that the event exists,
    the form is designated for that event, and an instance above 1 is only used on a repeating form.
-3. It calls `$service->checkForm()` ([SdvService.php:89](classes/SdvService.php#L89)), which does three things:
+3. It calls `$service->checkForm()` ([SdvService.php:92](classes/SdvService.php#L92)), which does three things:
    - **`load()`** reads everything about this form instance: the `sdv_form` row, the `sdv_field` rows, the queries,
      the current REDCap values, and a hash of each value.
    - **Deleted-data check.** If SDV state exists but the data is gone, or the log shows a deletion after the state was
      created, `clearStaleState()` wipes the state and closes the active queries.
    - **`detectChanges()`**, explained in [section 8](#8-detecting-data-changes-after-verification).
 4. If the form needs SDV but has no `sdv_form` row yet, it creates one as `pending`.
-5. `buildState()` ([line 774](classes/SdvService.php#L774)) turns all of this into a JSON payload: each field's
+5. `buildState()` ([line 899](classes/SdvService.php#L899)) turns all of this into a JSON payload: each field's
    requirement, verified/changed status, active query and counts, plus the user's permissions.
 6. It writes out the CSS, the JS and an empty `<div id="cctc-sdv-panel">`, then calls
    `CctcSdvForm.init(jsModule, state, ui)`.
@@ -134,7 +147,7 @@ On the browser side, [js/sdv-form.js](js/sdv-form.js) draws:
 ## 6. A monitor clicks a button (the AJAX route)
 
 Each button calls `jsModule.ajax(action, payload)`. REDCap only allows the actions listed under `auth-ajax-actions` in
-config.json, and routes them to `redcap_module_ajax` ([line 178](SourceDataVerificationModule.php#L178)):
+config.json, and routes them to `redcap_module_ajax` ([line 176](SourceDataVerificationModule.php#L176)):
 
 1. **Gatekeeping:** the module must be configured, the user must have an SDV role, and actions in `MONITOR_ACTIONS`
    need a monitor.
@@ -153,10 +166,10 @@ unexpected is logged, and the user gets a generic message. `redcap_module_ajax` 
 ## 7. How an action runs safely
 
 Every state-changing method follows the same pattern. Take `verifyField`
-([line 358](classes/SdvService.php#L358)):
+([line 361](classes/SdvService.php#L361)):
 
 ```
-locked($ctx, fn)                      ← SdvService.php line 289
+locked($ctx, fn)                      ← SdvService.php line 292
  └ repo->transaction(...)             ← START TRANSACTION, retried on deadlock
     ├ ensureFormRow                   ← make sure a row exists to lock
     ├ load($ctx, forUpdate: true)     ← SELECT ... FOR UPDATE locks the form row first, then reads
@@ -193,13 +206,13 @@ The other actions follow the same template with different rules:
 
 ## 8. Detecting data changes after verification
 
-`detectChanges` ([line 180](classes/SdvService.php#L180)) runs when the form is opened, when it is saved
+`detectChanges` ([line 183](classes/SdvService.php#L183)) runs when the form is opened, when it is saved
 (`redcap_save_record` → `onSave`), and during the dashboard sync. It:
 
 1. Finds **verified fields whose value hash has changed**. Each one becomes `changed` and loses its tick.
 2. On a **complete** form, also compares every field with the completion snapshot, which catches changes to fields
    that were never verified.
-3. Applies the configured **trigger** (`triggerFires`, [line 256](classes/SdvService.php#L256)) to decide whether the
+3. Applies the configured **trigger** (`triggerFires`, [line 259](classes/SdvService.php#L259)) to decide whether the
    form drops from `complete` to `reverify`. The options are `verified`, `always`, `required`, `previously_queried`,
    `previously_queried_or_required` and `never`.
 
@@ -221,7 +234,7 @@ raiseQuery (monitor) ──► open ──respondQuery (site)──► responded
 ```
 
 - A field can have only one active query at a time. Raising a query removes the field's verification.
-- `queryAction` ([line 572](classes/SdvService.php#L572)) locks the query row and checks its current status. If
+- `queryAction` ([line 697](classes/SdvService.php#L697)) locks the query row and checks its current status. If
   someone else has already acted on it, the user is told to refresh rather than overwrite that change.
 - Responses use a fixed list of codes (`RESPONSE_CODES`) plus an optional comment. Each step adds a row to
   `sdv_query_msg`, so the full thread is kept.
@@ -233,7 +246,7 @@ All three pages start with [page_init.php](page_init.php), which calls `services
 
 - **[dashboard.php](dashboard.php)** has three tabs: Forms, Queries and Summary, all filtered, paged and limited to the
   user's DAG and to forms they may view (`Dashboard::viewableInstruments()`, applied in the SQL so paging stays right). When a monitor opens it, `syncIfDue` runs a **sync** if the last one was more than 5 minutes ago.
-  **Sync now** forces one. `SdvService::sync()` ([line 651](classes/SdvService.php#L651)):
+  **Sync now** forces one. `SdvService::sync()` ([line 776](classes/SdvService.php#L776)):
   1. removes untouched pending rows for forms that no longer need SDV;
   2. clears the SDV state of deleted data;
   3. adds `pending` rows for saved forms that need SDV but have no row yet (`backfillForms`);
@@ -252,7 +265,7 @@ Every change is recorded in two places:
 
 - **`sdv_audit`**: a detailed row with old and new status. It feeds the **History** view on the form (`history()`),
   merged with the query messages.
-- **REDCap project Logging** (`logEvent`, [line 914](classes/SdvService.php#L914)): one readable entry per action, such
+- **REDCap project Logging** (`logEvent`, [line 1041](classes/SdvService.php#L1041)): one readable entry per action, such
   as `SDV: field verified` or `SDV: form marked SDV complete`.
 
 The audit row is written inside the transaction. The REDCap log entry is written only after the commit succeeds.

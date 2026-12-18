@@ -154,6 +154,107 @@ class Repository
                 for update", [$this->projectId, $instrument, ...$fields, count($fields)]);
     }
 
+    /**
+     * Locks and returns the instances of an instrument whose SDV has started and is still open (in progress, waiting
+     * for re-verification, or pending after an SDV action) and that have no open or responded query.
+     * The form rows are locked first, then their queries are read with a locking read. A plain subquery would read the
+     * transaction's snapshot, which can predate a query raised while this waited for a form row's lock. Every query
+     * write holds its form row's lock, so once the form rows are locked no new query can appear on them.
+     */
+    public function lockStartedOpenFormsWithoutActiveQueries(string $instrument): array
+    {
+        $forms = $this->rows('select record, event_id, instrument, instance, status, status_reason from ' . self::FORM . "
+                where project_id = ? and instrument = ?
+                  and (status in ('in_progress', 'reverify') or (status = 'pending' and updated_at is not null))
+                for update", [$this->projectId, $instrument]);
+        if (empty($forms)) return [];
+
+        $key = fn($r) => implode("\x1f", [$r['record'], $r['event_id'], $r['instance']]);
+        $withQuery = [];
+        foreach ($this->rows('select distinct record, event_id, instance from ' . self::QUERY . "
+                where project_id = ? and instrument = ? and status <> 'closed'
+                lock in share mode", [$this->projectId, $instrument]) as $q) {
+            $withQuery[$key($q)] = true;
+        }
+        return array_values(array_filter($forms, fn($r) => !isset($withQuery[$key($r)])));
+    }
+
+    /**
+     * Takes a named lock that lets only one SDV plan change at a time run on this project's instrument. Separate from
+     * the transaction, so it is released with releasePlanLock (or when the connection ends). Returns false when the
+     * lock could not be had within $timeout seconds.
+     */
+    public function acquirePlanLock(string $instrument, int $timeout = 10): bool
+    {
+        $rows = $this->rows('select get_lock(?, ?) as got', [$this->planLockName($instrument), $timeout]);
+        return (int)($rows[0]['got'] ?? 0) === 1;
+    }
+
+    public function releasePlanLock(string $instrument): void
+    {
+        $this->rows('select release_lock(?) as released', [$this->planLockName($instrument)]);
+    }
+
+    // lock names are at most 64 characters
+    private function planLockName(string $instrument): string
+    {
+        return 'cctc_sdv_plan_' . $this->projectId . '_' . md5($instrument);
+    }
+
+    /**
+     * Locks the instrument's 'not_required' form rows and returns those whose latest status change was made
+     * automatically by a plan change (a 'form_not_required' audit row with "automatic": true), with that row's
+     * old_status and detail. A form a monitor has reopened or marked by hand since has a later status row, so it is
+     * left out. Audit rows are read with a locking read, so they are current once the form rows are locked.
+     * @return array<int, array{record:string, event_id:int, instrument:string, instance:int, old_status:string, detail:array}>
+     */
+    public function lockAutoNotRequiredForms(string $instrument): array
+    {
+        $forms = $this->rows('select record, event_id, instrument, instance from ' . self::FORM . "
+                where project_id = ? and instrument = ? and status = 'not_required'
+                for update", [$this->projectId, $instrument]);
+        if (empty($forms)) return [];
+
+        // Form-level status changes (field_name is null, new_status set) of these records, newest first by audit_id
+        // (rows written in the same second share a ts). One plain locking read, with no derived table: a nested
+        // subquery would read the transaction's snapshot, which can predate a change committed while this waited for
+        // a form row's lock.
+        $records = array_values(array_unique(array_column($forms, 'record')));
+        $rows = $this->rows('select record, event_id, instance, action, old_status, detail from ' . self::AUDIT . "
+                where project_id = ? and instrument = ? and field_name is null and new_status is not null
+                  and record in (" . self::in($records) . ')
+                order by audit_id desc
+                lock in share mode', [$this->projectId, $instrument, ...$records]);
+        $key = fn($r) => implode("\x1f", [$r['record'], $r['event_id'], $r['instance']]);
+        $byForm = $seen = [];
+        foreach ($rows as $a) {
+            if (isset($seen[$key($a)])) continue;   // only the latest row of each form instance counts
+            $seen[$key($a)] = true;
+            $detail = json_decode((string)$a['detail'], true);
+            if ($a['action'] === 'form_not_required' && is_array($detail) && ($detail['automatic'] ?? false) === true) {
+                $byForm[$key($a)] = ['old_status' => $a['old_status'], 'detail' => $detail];
+            }
+        }
+        $out = [];
+        foreach ($forms as $f) {
+            if (isset($byForm[$key($f)])) $out[] = $f + $byForm[$key($f)];
+        }
+        return $out;
+    }
+
+    /**
+     * Instances of an instrument whose SDV has started and is still open: in progress, waiting for re-verification,
+     * or pending after an SDV action. Untouched pending rows are left out: the dashboard sync removes them once the
+     * instrument no longer needs SDV (prunePendingForms).
+     */
+    public function countOpenForms(string $instrument): int
+    {
+        $rows = $this->rows('select count(*) as c from ' . self::FORM . " where project_id = ? and instrument = ?
+                and (status in ('in_progress', 'reverify') or (status = 'pending' and updated_at is not null))",
+            [$this->projectId, $instrument]);
+        return (int)($rows[0]['c'] ?? 0);
+    }
+
     public function updateForm(FormContext $ctx, array $cols): void
     {
         $sets = implode(', ', array_map(fn($c) => "$c = ?", array_keys($cols)));

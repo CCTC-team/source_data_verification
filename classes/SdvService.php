@@ -39,6 +39,9 @@ class SdvService
         'Missing data not done',
     ];
 
+    public const AUTO_NOT_REQUIRED_REASON = 'SDV plan changed: every field on this form is excluded from SDV';
+    public const RESTORED_REASON = 'SDV plan changed: a field on this form needs SDV again';
+
     private const MAX_TEXT = 5000;
 
     public function __construct(
@@ -469,7 +472,9 @@ class SdvService
 
     /**
      * Sets a field's SDV requirement project-wide. 'default' removes the override so the action tags decide.
-     * @return array the updated plan entry, plus 'reverified': the number of complete forms sent back for re-verification
+     * @return array the updated plan entry, plus 'reverified': the number of complete forms sent back for re-verification,
+     *         'notRequired': the number of open forms set to 'SDV not required' because every field is now excluded,
+     *         and 'restored': the number of forms given back the status they had before such a change
      */
     public function setPlan(string $field, string $requirement, string $user): array
     {
@@ -477,46 +482,72 @@ class SdvService
         if ($instrument === null || !in_array($field, $this->plan->sdvFieldNames($instrument), true)) {
             throw new SdvException("Field '$field' cannot take part in SDV.");
         }
-        [$infos, $changed, $reverified] = $this->applyPlan($instrument, [$field], $requirement, $user);
+        [$infos, $changed, $reverified, $notRequired, $restored] = $this->applyPlan($instrument, [$field], $requirement, $user);
         if (!empty($changed)) {
             $this->logEvent('SDV: plan changed', null, ['field' => $field, 'instrument' => $instrument,
-                'from' => $changed[$field], 'to' => $infos[$field]['requirement'], 'forms sent for re-verification' => $reverified]);
+                'from' => $changed[$field], 'to' => $infos[$field]['requirement'], 'forms sent for re-verification' => $reverified]
+                + ($notRequired ? ['forms set to SDV not required' => $notRequired] : [])
+                + ($restored ? ['forms restored to their previous status' => $restored] : []));
         }
-        return $infos[$field] + ['reverified' => $reverified];
+        return $infos[$field] + ['reverified' => $reverified, 'notRequired' => $notRequired, 'restored' => $restored];
     }
 
     /**
      * Sets the SDV requirement of every field on an instrument project-wide, as one change.
-     * @return array{0: array<string, array>, 1: int} [field => updated plan entry, complete forms sent back for re-verification]
+     * @return array{0: array<string, array>, 1: int, 2: int, 3: int}
+     *         [field => updated plan entry, complete forms sent back for re-verification, forms set to 'SDV not required',
+     *          forms restored to their previous status]
      */
     public function setPlanForInstrument(string $instrument, string $requirement, string $user): array
     {
         $fields = isset($this->proj->forms[$instrument]) ? $this->plan->sdvFieldNames($instrument) : [];
         if (empty($fields)) throw new SdvException("Form '$instrument' has no fields that can take part in SDV.");
-        [$infos, $changed, $reverified] = $this->applyPlan($instrument, $fields, $requirement, $user);
+        [$infos, $changed, $reverified, $notRequired, $restored] = $this->applyPlan($instrument, $fields, $requirement, $user);
         if (!empty($changed)) {
             $this->logEvent('SDV: plan changed for whole form', null, [
                 'instrument' => $instrument,
                 'to' => $requirement === 'default' ? 'default (from action tags)' : $requirement,
                 'fields' => implode(', ', array_map(fn($f, $from) => "$f ($from -> {$infos[$f]['requirement']})", array_keys($changed), $changed)),
                 'forms sent for re-verification' => $reverified,
-            ]);
+            ] + ($notRequired ? ['forms set to SDV not required' => $notRequired] : [])
+              + ($restored ? ['forms restored to their previous status' => $restored] : []));
         }
-        return [$infos, $reverified];
+        return [$infos, $reverified, $notRequired, $restored];
     }
 
     /**
      * Stores the overrides for the given fields of one instrument in one transaction, auditing each field that
      * changes. 'default' removes the override so the action tags decide. Complete forms in which a newly
-     * required field is not verified are set to 'reverify' in the same transaction.
-     * @return array{0: array<string, array>, 1: array<string, string>, 2: int}
-     *         [field => updated plan entry, changed field => old requirement, forms sent back for re-verification]
+     * required field is not verified are set to 'reverify' in the same transaction. When the change leaves every field
+     * on the instrument excluded and the project is set up for it, open forms on which SDV has started and that have
+     * no active query are set to 'not_required' in the same transaction too.
+     * When the change takes an instrument out of "every field excluded", forms set to 'not_required' automatically
+     * (and not changed by hand since) get their previous status back, with RESTORED_REASON as the reason.
+     * @return array{0: array<string, array>, 1: array<string, string>, 2: int, 3: int, 4: int}
+     *         [field => updated plan entry, changed field => old requirement, forms sent back for re-verification,
+     *          forms set to 'SDV not required', forms restored to their previous status]
      */
     private function applyPlan(string $instrument, array $fields, string $requirement, string $user): array
     {
         if ($requirement !== 'default' && !in_array($requirement, SdvPlan::VALUES, true)) {
             throw new SdvException('Invalid requirement.');
         }
+        // Plan changes on one instrument run one at a time: whether the change makes every field excluded, or takes the
+        // instrument out of that, depends on the other fields' requirements, which a concurrent change could alter.
+        // The plan is read afresh once the lock is held.
+        if (!$this->repo->acquirePlanLock($instrument)) {
+            throw new SdvException('Another change to the SDV plan of this form is being saved. Please try again.');
+        }
+        try {
+            $this->plan->reload();
+            return $this->applyPlanLocked($instrument, $fields, $requirement, $user);
+        } finally {
+            $this->repo->releasePlanLock($instrument);
+        }
+    }
+
+    private function applyPlanLocked(string $instrument, array $fields, string $requirement, string $user): array
+    {
         $current = $this->plan->forInstrument($instrument);
         $infos = $changes = [];
         foreach ($fields as $field) {
@@ -525,29 +556,46 @@ class SdvService
             $infos[$field] = ['requirement' => $override ?? $info['default'], 'override' => $override] + $info;
             if ($override !== $info['override']) $changes[$field] = $info;
         }
-        if (empty($changes)) return [$infos, [], 0];
+        if (empty($changes)) return [$infos, [], 0, 0, 0];
 
         $newlyRequired = [];
         foreach ($changes as $field => $info) {
             if ($infos[$field]['requirement'] === SdvPlan::REQUIRED && $info['requirement'] !== SdvPlan::REQUIRED) $newlyRequired[] = $field;
         }
 
+        $allExcluded = fn(array $plan) => empty(array_filter($plan, fn($f) => $f['requirement'] !== SdvPlan::EXCLUDED));
+        $wasAllExcluded = $allExcluded($current);
+        $isAllExcluded = $allExcluded(array_replace($current, $infos));
+        $autoNotRequired = !$wasAllExcluded && $isAllExcluded && $this->settings->allExcludedFormStatus() === 'not_required';
+        // undo an earlier automatic change whatever the setting is now: the setting may have been switched off since
+        $restore = $wasAllExcluded && !$isAllExcluded;
+
         $ts = self::now();
         $formLevel = count($fields) > 1;
-        $reverified = $this->repo->transaction(function () use ($changes, $infos, $instrument, $user, $ts, $formLevel, $newlyRequired) {
+        [$reverified, $notRequired, $restored] = $this->repo->transaction(function () use ($changes, $infos, $instrument, $user, $ts, $formLevel, $newlyRequired, $autoNotRequired, $restore) {
             foreach ($changes as $field => $info) {
                 $override = $infos[$field]['override'];
                 $this->repo->setPlanOverride($field, $override, $user, $ts);
                 $this->repo->audit($user, $ts, 'plan_changed', null, $field, $info['requirement'], $infos[$field]['requirement'],
                     ['instrument' => $instrument, 'override' => $override, 'default' => $info['default']] + ($formLevel ? ['whole_form' => true] : []));
             }
-            return $this->reverifyCompleteForms($instrument, $newlyRequired, $user, $ts);
+            return [
+                $this->reverifyCompleteForms($instrument, $newlyRequired, $user, $ts),
+                $autoNotRequired ? $this->markOpenFormsNotRequired($instrument, $user, $ts) : [],
+                $restore ? $this->restoreAutoNotRequired($instrument, $user, $ts) : [],
+            ];
         });
 
         foreach ($reverified as $ctx) {
             $this->logEvent('SDV: form requires re-verification', $ctx, ['fields' => implode(', ', $newlyRequired), 'source' => 'SDV plan changed']);
         }
-        return [$infos, array_map(fn($i) => $i['requirement'], $changes), count($reverified)];
+        foreach ($notRequired as $ctx) {
+            $this->logEvent('SDV: form marked SDV not required', $ctx, ['reason' => self::AUTO_NOT_REQUIRED_REASON, 'source' => 'SDV plan changed']);
+        }
+        foreach ($restored as [$ctx, $status]) {
+            $this->logEvent('SDV: form status restored', $ctx, ['status' => self::STATUS_LABELS[$status], 'reason' => self::RESTORED_REASON, 'source' => 'SDV plan changed']);
+        }
+        return [$infos, array_map(fn($i) => $i['requirement'], $changes), count($reverified), count($notRequired), count($restored)];
     }
 
     /**
@@ -566,6 +614,49 @@ class SdvService
             $this->repo->audit($user, $ts, 'form_reverify', $ctx, null, self::COMPLETE, self::REVERIFY,
                 ['changed_fields' => $newlyRequired, 'trigger' => 'plan changed', 'source' => 'SDV plan changed']);
             $out[] = $ctx;
+        }
+        return $out;
+    }
+
+    /**
+     * Sets the instrument's open forms on which SDV has started, and that have no active query, to 'not_required' after
+     * a plan change has excluded every field. The audit row keeps the previous status and reason, and is marked
+     * automatic, so the change can be undone if a field needs SDV again. Runs inside the plan change's transaction.
+     * @return FormContext[] the forms set to 'not_required'
+     */
+    private function markOpenFormsNotRequired(string $instrument, string $user, string $ts): array
+    {
+        $out = [];
+        foreach ($this->repo->lockStartedOpenFormsWithoutActiveQueries($instrument) as $r) {
+            $ctx = new FormContext($this->repo->projectId, $r['record'], (int)$r['event_id'], $r['instrument'], (int)$r['instance']);
+            $this->repo->updateForm($ctx, ['status' => self::NOT_REQUIRED, 'status_reason' => self::AUTO_NOT_REQUIRED_REASON,
+                'updated_by' => $user, 'updated_at' => $ts]);
+            $this->repo->audit($user, $ts, 'form_not_required', $ctx, null, $r['status'], self::NOT_REQUIRED, [
+                'reason' => self::AUTO_NOT_REQUIRED_REASON, 'source' => 'SDV plan changed',
+                'automatic' => true, 'previous_reason' => $r['status_reason'],
+            ]);
+            $out[] = $ctx;
+        }
+        return $out;
+    }
+
+    /**
+     * Gives forms that a plan change set to 'not_required' automatically their previous status back, now that
+     * a field on the instrument takes part in SDV again. The reason is RESTORED_REASON: the previous one stays in the
+     * audit trail (previous_reason on the 'form_not_required' row). Runs inside the plan change's transaction.
+     * @return array<int, array{0: FormContext, 1: string}> [form, restored status]
+     */
+    private function restoreAutoNotRequired(string $instrument, string $user, string $ts): array
+    {
+        $out = [];
+        foreach ($this->repo->lockAutoNotRequiredForms($instrument) as $r) {
+            $status = $r['old_status'];
+            if (!in_array($status, [self::PENDING, self::IN_PROGRESS, self::REVERIFY], true)) continue;
+            $ctx = new FormContext($this->repo->projectId, $r['record'], (int)$r['event_id'], $r['instrument'], (int)$r['instance']);
+            $this->repo->updateForm($ctx, ['status' => $status, 'status_reason' => self::RESTORED_REASON, 'updated_by' => $user, 'updated_at' => $ts]);
+            $this->repo->audit($user, $ts, 'form_status_restored', $ctx, null, self::NOT_REQUIRED, $status,
+                ['reason' => self::RESTORED_REASON, 'source' => 'SDV plan changed', 'automatic' => true]);
+            $out[] = [$ctx, $status];
         }
         return $out;
     }
@@ -897,6 +988,7 @@ class SdvService
                 'showInline' => $inlineRole !== null && $this->settings->showInline($inlineRole),
                 'includeFieldLabel' => $this->settings->includeFieldLabel(),
                 'onlyRequired' => $this->settings->monitorsOnlyRequired(),
+                'autoNotRequired' => $this->settings->allExcludedFormStatus() === 'not_required',
             ],
             'responseCodes' => self::RESPONSE_CODES,
         ];
@@ -939,7 +1031,8 @@ class SdvService
     {
         $parts = [];
         foreach ($detail as $k => $v) {
-            if ($k === 'query_id') continue;
+            // internal keys: the query id is shown as its own row, and the automatic-change markers are only for the module
+            if (in_array($k, ['query_id', 'automatic', 'previous_reason'], true)) continue;
             $parts[] = str_replace('_', ' ', $k) . ': ' . (is_array($v) ? implode(', ', $v) : (string)$v);
         }
         return implode('; ', $parts);

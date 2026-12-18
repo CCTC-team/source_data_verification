@@ -1,4 +1,4 @@
-Feature: E.131.1400 - The system shall let monitors set every field on a form to one SDV requirement (required, optional, excluded, or back to the default from the action tags) from the SDV plan page, for all records; a form marked SDV complete in which a newly required field is not verified shall be set to 'Re-verification required'.
+Feature: E.131.1400 - The system shall let monitors set every field on a form to one SDV requirement (required, optional, excluded, or back to the default from the action tags) from the SDV plan page, for all records; a form marked SDV complete in which a newly required field is not verified shall be set to 'Re-verification required'; when every field on a form is excluded, the SDV plan page shall show how many forms of it are still open.
 
   As a monitor
   I want to change the SDV requirement of a whole form in one step
@@ -91,6 +91,24 @@ Feature: E.131.1400 - The system shall let monitors set every field on a form to
     When I open the form from the SDV dashboard for the record "1-1" event "Event 2" form "Text Validation" instance 1
     Then I should see "Required fields verified: 0 / 0"
     And I should see the SDV badge "Excluded from SDV" for the field "ptname_v2"
+
+    # VERIFY - the SDV plan page counts the forms still open on a form whose fields are all excluded
+    When I click on the link labeled "SDV Plan"
+    Then I should see the SDV plan open-forms count 1 for the form "text_validation"
+    # one field that can be verified again: the form is no longer counted
+    When I select the SDV plan requirement "optional" for the field "ptname_v2"
+    Then I should see the SDV plan message "SDV requirement of ptname_v2 set to optional."
+    And I should NOT see the SDV plan open-forms count for the form "text_validation"
+    When I select the SDV plan requirement "excluded" for the field "ptname_v2"
+    Then I should see the SDV plan open-forms count 1 for the form "text_validation"
+    # every field optional: none requires SDV, but optional fields can still be verified, so the form is not counted
+    When I select the SDV plan requirement "Optional" for all fields on the form "text_validation"
+    Then I should see the SDV plan message "All fields on text_validation set to optional."
+    And I should NOT see the SDV plan open-forms count for the form "text_validation"
+    When I click on the link labeled "SDV Plan"
+    Then I should NOT see the SDV plan open-forms count for the form "text_validation"
+    When I click on the link labeled "SDV Dashboard"
+    Then I should see the SDV dashboard status "Re-verification required" for the record "1-1" event "Event 2" form "Text Validation" instance 1
 
     # VERIFY - going back to the default restores the requirements from the action tags
     When I click on the link labeled "SDV Plan"
