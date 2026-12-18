@@ -1,5 +1,5 @@
 """Seeds N records into a RepeatingEvents_DoubleArm_withDAGs project. usage: python3 perf_seed.py <pid> <n>"""
-import csv, io, json, random, ssl, sys, urllib.parse, urllib.request
+import csv, io, json, random, ssl, sys, urllib.error, urllib.parse, urllib.request
 from rc import sql, BASE
 
 PID, N = int(sys.argv[1]), int(sys.argv[2])
@@ -19,6 +19,8 @@ def row(rec, event, inst, dag):
             'data_types_complete': '1'}
 
 
+# REDCap limits projects in Development status to a number of records (50 by default). Raise it for this project only.
+sql(f"update redcap_projects set max_records_development={N + 100} where project_id={PID}")
 tok = 'PERF' + 'C' * 28
 sql(f"update redcap_user_rights set api_token='{tok}' where project_id={PID} and username='test_admin'")
 c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
@@ -32,7 +34,10 @@ try:
             w.writerow(row(rec, 'event_2_arm_1', '', dag))
         body = urllib.parse.urlencode({'token': tok, 'content': 'record', 'format': 'csv', 'type': 'flat', 'data': buf.getvalue(),
                                        'overwriteBehavior': 'normal'}).encode()
-        out = urllib.request.urlopen(urllib.request.Request(BASE + 'api/', data=body), context=c, timeout=600).read().decode()
+        try:
+            out = urllib.request.urlopen(urllib.request.Request(BASE + 'api/', data=body), context=c, timeout=600).read().decode()
+        except urllib.error.HTTPError as e:
+            sys.exit(f'import failed at record {start}: {e} {e.read().decode()[:1000]}')
         print(start, out[:80], flush=True)
 finally:
     sql(f"update redcap_user_rights set api_token=null where project_id={PID} and username='test_admin'")

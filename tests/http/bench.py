@@ -1,6 +1,6 @@
 """Benchmarks old Monitoring QR GetMonitorQueries vs the new SDV module on the perf project."""
 import glob, os, statistics, subprocess, sys, time
-from rc import RC, sql, MODULE_DIR
+from rc import RC, sql, MODULE_DIR, VER
 
 PID = int(open('pid_perf.txt').read())
 RUNS = 5
@@ -51,6 +51,13 @@ ctx = {'record': 'P00010', 'eventId': E1, 'instrument': 'text_validation', 'inst
 rows.append(('New: SDV state refresh (ajax)', timed(lambda: mon.ajax('state', {'ctx': ctx}))))
 rows.append(('New: verify field (ajax round trip)', timed(lambda: (mon.ajax('reopenForm', {'ctx': ctx, 'reason': 'bench'}), mon.ajax('unverifyField', {'ctx': ctx, 'field': 'ptname_v2'}), mon.ajax('verifyField', {'ctx': ctx, 'field': 'ptname_v2'}), mon.ajax('completeForm', {'ctx': ctx})), 3) / 4))
 
-print(f"\nPerf project {PID}: 5,000 records, 300,003 data rows, 40,000 form instances, 40,006 verified fields, 2,001 queries\n")
+def count(table, where=''):
+    return int(sql(f"select count(*) from {table} where project_id={PID} {where}")[0][0])
+
+
+DT = sql(f"select data_table from redcap_projects where project_id={PID}")[0][0]
+records = int(sql(f"select count(distinct record) from {DT} where project_id={PID}")[0][0])
+print(f"\nPerf project {PID} on {VER}: {records:,} records, {count(DT):,} data rows, {count('sdv_form'):,} form instances, "
+      f"{count('sdv_field'):,} verified fields, {count('sdv_query'):,} queries\n")
 for name, secs in rows:
     print(f"{name:<62} {secs * 1000:>9.0f} ms")

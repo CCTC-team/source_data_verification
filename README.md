@@ -203,17 +203,18 @@ If one form fails, the sync carries on with the rest and lists the failures.
 
 #### Performance ####
 
-Measured on a project with 5,000 records, 300,003 data values, 40,000 form instances, 40,006 verified fields and
-2,001 queries. Times are full page loads through the web server unless stated.
+Measured on 18 December 2026 with REDCap 17.5.9, on a project with 5,000 records, 300,003 data values, 40,000 form
+instances, 40,006 verified fields and 2,001 queries. Times are full page loads through the web server unless stated, and
+include REDCap's own page time. They come from a development machine (a laptop running Docker), so treat them as a guide.
 
 | Operation | Time |
 |---|---|
-| Data entry form with SDV panel | ~50 ms |
-| Verify a field / refresh SDV state (AJAX) | ~20 ms |
-| Dashboard forms / queries / summary tab | 80–220 ms |
-| Dashboard as a DAG-restricted user | ~160 ms |
-| Full sync (40,000 forms, 40,000 verified values re-checked) | ~1.3 s |
-| *Monitoring QR log page query (`GetMonitorQueries`, SQL only) on the same data* | *5.3–7.5 s* |
+| Data entry form with SDV panel | ~100 ms |
+| Verify a field / refresh SDV state (AJAX) | ~40 ms |
+| Dashboard forms / queries / summary tab | 80–280 ms |
+| Dashboard as a DAG-restricted user | ~200 ms |
+| Full sync (40,000 forms, 40,000 verified values re-checked) | ~2.0 s |
+| *Monitoring QR log page query (`GetMonitorQueries`, SQL only) on the same data* | *7.2–8.7 s* |
 
 Every query is parameterised, scoped by project and served by an index. The data entry form reads only the current
 form instance's values.
