@@ -1,4 +1,4 @@
-Feature: E.131.100 - The system shall support enabling and configuring the Source Data Verification external module, validate its configuration, and record configuration changes to the module's View Logs page.
+Feature: E.131.100 - The system shall support enabling and configuring the Source Data Verification external module (monitor, data entry and data manager roles; SDV action tag regex; ignore action tag; re-verification trigger), shall reject invalid configurations, and shall record every configuration change to the module's View Logs page.
 
   As a REDCap administrator
   I want to configure Source Data Verification for a project
