@@ -1,4 +1,4 @@
-Feature: E.131.1300 - The system shall export the SDV dashboard's forms and monitor queries as CSV files, and shall let monitors sync the dashboard to find data changed outside data entry (sending completed forms back for re-verification) and to clear the SDV status of deleted records.
+Feature: E.131.1300 - The system shall export the SDV dashboard's forms and monitor queries as CSV files, and shall let monitors sync the dashboard to find data changed outside data entry (sending completed forms back for re-verification) and to clear the SDV status of deleted records, so that SDV starts again at 'SDV pending' when a deleted record is re-created.
 
   As a monitor
   I want to export SDV progress and keep the dashboard in step with the project's data
@@ -130,6 +130,96 @@ Feature: E.131.1300 - The system shall export the SDV dashboard's forms and moni
     And I click on the button labeled "Sync now"
     Then I should see "Sync complete"
     And I should NOT see the record "1-1" in the SDV dashboard
+    And I logout
+
+  Scenario: E.131.1300 - SDV starts again when a deleted record is re-created
+    # importing the data again re-creates record 1-1
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.1300"
+    And I click on the link labeled "Data Import Tool"
+    And I upload a "csv" format file located at "fixtures/import_files/RepeatingEvents_DoubleArm_withDAGs.csv", by clicking the button near "Select your CSV data file" to browse for the file, and clicking the button labeled "Upload File" to upload the file
+    And I click on the button labeled "Import Data"
+    Then I should see "Import Successful!"
+    And I logout
+
+    # SDV on two forms of the record: one in progress with a verified field and an open query, one complete
+    Given I login to REDCap with the user "Test_User4"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.1300"
+    And I click on the link labeled "SDV Dashboard"
+    And I click on the button labeled "Sync now"
+    Then I should see "Sync complete"
+    When I open the form from the SDV dashboard for the record "1-1" event "Event 2 (Arm 1: Arm 1)" form "Text Validation" instance 1
+    Then I should see the SDV form status "SDV pending"
+    When I click on the SDV button labeled "Verify" for the field "ptname_v2"
+    Then I should see the SDV badge "SDV verified" for the field "ptname_v2"
+    When I click on the SDV button labeled "Raise query" for the field "email_v2"
+    And I enter "Please check the email before the record is deleted" as the SDV query for the field "email_v2"
+    And I click on the SDV button labeled "Raise query" for the field "email_v2"
+    Then I should see the SDV message "Query raised."
+    And I should see the SDV form status "SDV in progress"
+    When I click on the link labeled "SDV Dashboard"
+    And I open the form from the SDV dashboard for the record "1-1" event "Event 1 (Arm 1: Arm 1)" form "Text Validation" instance 1
+    And I click on the button labeled "Verify all required fields"
+    Then I should see the SDV message "2 fields verified."
+    When I click on the button labeled "Mark SDV complete"
+    Then I should see the SDV form status "SDV complete"
+    And I logout
+
+    # delete the record, then re-create it with the same data
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.1300"
+    And I click on the link labeled "Record Status Dashboard"
+    And I click on the link labeled "1-1"
+    When I click on the button labeled "Choose action for record"
+    And I click on the link labeled "Delete record (all forms/events)"
+    Then I should see 'DELETE RECORD "1-1"?'
+    When I click on the button labeled "DELETE RECORD"
+    Then I should see 'Record ID "1-1" was successfully deleted'
+    And I click on the button labeled "Close"
+    And I click on the link labeled "Data Import Tool"
+    And I upload a "csv" format file located at "fixtures/import_files/RepeatingEvents_DoubleArm_withDAGs.csv", by clicking the button near "Select your CSV data file" to browse for the file, and clicking the button labeled "Upload File" to upload the file
+    And I click on the button labeled "Import Data"
+    Then I should see "Import Successful!"
+    And I logout
+
+    # VERIFY - opening a form of the re-created record clears its old SDV status, verified field and open query
+    # opened from the Record Status Dashboard, because the SDV dashboard may sync by itself and clear it first
+    Given I login to REDCap with the user "Test_User4"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.1300"
+    And I click on the link labeled "Record Status Dashboard"
+    And I click on the link labeled "1-1"
+    When I click the bubble to select a record for the "Text Validation" longitudinal instrument on event "Event 2"
+    Then I should see "The SDV status of this form was reset because its data was deleted after SDV started."
+    And I should see the SDV form status "SDV pending"
+    And I should see "Required fields verified: 0 / 2"
+    And I should see "Active queries: 0"
+    And I should NOT see the SDV badge "SDV verified" for the field "ptname_v2"
+
+    # VERIFY - the sync clears the form that was SDV complete and has not been opened since
+    When I click on the link labeled "SDV Dashboard"
+    And I click on the button labeled "Sync now"
+    Then I should see "Sync complete"
+    And I should see the SDV dashboard status "SDV pending" for the record "1-1" event "Event 1 (Arm 1: Arm 1)" form "Text Validation" instance 1
+    And I should see the SDV dashboard status "SDV pending" for the record "1-1" event "Event 2 (Arm 1: Arm 1)" form "Text Validation" instance 1
+
+    # VERIFY - the query is kept, as closed
+    When I click on the link labeled "Queries"
+    Then I should see the following rows in the SDV export "Export all":
+      | record | form            | field    | status | raised_by  |
+      | 1-1    | text_validation | email_v2 | closed | test_user4 |
+    And I logout
+
+    # VERIFY - clearing the status is recorded in the project Logging
+    # the monitor role has no Logging rights, so check as an admin
+    Given I login to REDCap with the user "Test_Admin"
+    When I click on the link labeled "My Projects"
+    And I click on the link labeled "E.131.1300"
+    And I click on the link labeled "Logging"
+    Then I should see "SDV: status cleared after form data was deleted"
     And I logout
 
   Scenario: E.131.100 - Disable external module
