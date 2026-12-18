@@ -1,6 +1,6 @@
 """Benchmarks old Monitoring QR GetMonitorQueries vs the new SDV module on the perf project."""
-import statistics, subprocess, sys, time
-from rc import RC, sql
+import glob, os, statistics, subprocess, sys, time
+from rc import RC, sql, MODULE_DIR
 
 PID = int(open('pid_perf.txt').read())
 RUNS = 5
@@ -23,20 +23,19 @@ def mysql_call(q):
 
 rows = []
 # ---- old module: the stored procedure behind its log page --------------------------------------------
-import os
-proc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../monitoring_qr_v1.1.0/sql-setup/0010__create_GetMonitorQueries.sql')).read()
+proc = open(sorted(glob.glob(os.path.join(MODULE_DIR, '../monitoring_qr_v*/sql-setup/0010__create_GetMonitorQueries.sql')))[-1]).read()
 subprocess.run(['docker', 'exec', '-i', 'CCTC_REDCap_Docker', 'mysql', '-uroot', '-proot', 'redcap', '--delimiter=$$'], input=proc, text=True, check=True)
 try:
     base = "call GetMonitorQueries('_monstat', 0, 25, {pid}, 'desc', null, null, null, null, null, null, null, null, null, null, null, null, 'NONE', 2, 1, null, {dag})"
     rows.append(('Old: log page query (all items, page 1)', timed(lambda: mysql_call(base.format(pid=PID, dag='null')), 3)))
-    rows.append(('Old: log page query as DAG user', timed(lambda: mysql_call(base.format(pid=PID, dag="'test_de1'")), 3)))
+    rows.append(('Old: log page query as DAG user', timed(lambda: mysql_call(base.format(pid=PID, dag="'test_user1'")), 3)))
     open_only = "call GetMonitorQueries('_monstat', 0, 25, {pid}, 'desc', null, null, null, 'OPEN', null, null, null, null, null, null, null, null, 'NONE', 2, 1, null, null)"
     rows.append(('Old: log page, OPEN queries only', timed(lambda: mysql_call(open_only.format(pid=PID)), 3)))
 finally:
     mysql_call('drop procedure if exists GetMonitorQueries')
 
 # ---- new module: full HTTP page loads (includes REDCap page chrome) ---------------------------------
-mon, de_dag = RC('test_user4'), RC('test_de1')
+mon, de_dag = RC('test_user4'), RC('test_user1')
 mon.module_page(PID, 'dashboard')  # first load runs the initial sync
 rows.append(('New: dashboard forms tab, page 1', timed(lambda: mon.module_page(PID, 'dashboard', {'tab': 'forms'}))))
 rows.append(('New: dashboard forms tab, last page', timed(lambda: mon.module_page(PID, 'dashboard', {'tab': 'forms', 'pg': 1599}))))

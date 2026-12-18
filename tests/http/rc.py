@@ -1,9 +1,10 @@
 """Minimal REDCap HTTP client for end-to-end testing the SDV module against the local Docker stack."""
-import http.cookiejar, json, re, ssl, subprocess, urllib.parse, urllib.request, uuid
+import http.cookiejar, json, os, re, ssl, subprocess, urllib.parse, urllib.request, uuid
 
 BASE = 'https://localhost:8443/'
-VER = 'redcap_v14.7.0'
 PREFIX = 'source_data_verification'
+MODULE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
+MODULE_VERSION = os.path.basename(MODULE_DIR)[len(PREFIX) + 1:]  # e.g. 'v1.0.0', from the module's folder name
 CTX = ssl.create_default_context(); CTX.check_hostname = False; CTX.verify_mode = ssl.CERT_NONE
 
 
@@ -13,6 +14,11 @@ def sql(q):
     if out.returncode:
         raise RuntimeError(out.stderr)
     return [line.split('\t') for line in out.stdout.strip().split('\n') if line]
+
+
+# The folder of the REDCap version that is running. With any other version in the URL, REDCap redirects to the current
+# one and the POSTed data is lost.
+VER = 'redcap_v' + sql("select value from redcap_config where field_name='redcap_version'")[0][0]
 
 
 def multipart(fields):

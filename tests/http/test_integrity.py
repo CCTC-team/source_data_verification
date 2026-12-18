@@ -3,6 +3,9 @@
 - users with read-only rights to a form cannot respond to its queries
 - only monitors run the project-wide sync
 - sync finds changes to unverified fields of complete forms when the trigger looks beyond verified fields
+- a verified value changed through the API is found when the form is opened
+- a plan change sends back only complete forms in which the newly required field is not verified, and setting the same
+  requirement again writes nothing
 - SDV state of deleted form data is cleared (on sync and on form open), so a re-created record starts afresh
 Run on a project made by setup_project.py RepeatingEvents_DoubleArm_withDAGs.
 """
@@ -10,7 +13,7 @@ import json, re, sys
 from rc import RC, sql, api, VER, PREFIX
 
 PID = int(sys.argv[1])
-admin, mon, de_ro, de_dag = RC('test_admin'), RC('test_user4'), RC('test_user2'), RC('test_de1')
+admin, mon, de_ro, de_dag = RC('test_admin'), RC('test_user4'), RC('test_user2'), RC('test_user1')
 results = []
 
 
@@ -103,7 +106,7 @@ try:
     check('non-monitor has no sync button', "id='cctc-sdv-sync'" not in html)
     check('non-monitor POST does not sync', 'Sync complete' not in html)
     check('no sync audited for non-monitor',
-          sql(f"select count(*) from sdv_audit where project_id={PID} and action='sync' and username='test_de1'")[0][0] == '0')
+          sql(f"select count(*) from sdv_audit where project_id={PID} and action='sync' and username='test_user1'")[0][0] == '0')
     check('monitor sees sync button', "id='cctc-sdv-sync'" in mon.module_page(PID, 'dashboard'))
 
     # ---- sync re-checks complete-form snapshots -----------------------------------------------------
@@ -114,6 +117,29 @@ try:
     html = sync(mon)
     check('sync: unverified change on complete form -> reverify (always)', form_row('9-1') == 'reverify', (form_row('9-1'), re.findall(r'Sync complete[^<]*', html)))
     configure('verified')
+
+    # ---- API change found on form open (no save hook, no sync) ----------------------------------------
+    complete('9-1')
+    import_row('9-1', 1, ptname_v2='Changed by API')
+    state, _ = mon.form_page(PID, '9-1', E_ARM2, 'text_validation', 1)
+    check('form open: verified value changed through the API -> reverify',
+          state['form']['status'] == 'reverify' and state['fields']['ptname_v2']['sdv'] == 'changed', state['form'])
+    check('form open: notice names the changed field', any('ptname_v2' in n for n in state['notices']), state['notices'])
+
+    # ---- plan changes and complete forms ------------------------------------------------------------
+    OPT = 'text_validation_monstat'
+    CTX = {'record': '9-1', 'eventId': E_ARM2, 'instrument': 'text_validation', 'instance': 1}
+    assert mon.ajax('verifyField', {'ctx': CTX, 'field': OPT})['ok']
+    complete('9-1')
+    mon.module_page(PID, 'plan')
+    r = mon.ajax('setPlan', {'field': OPT, 'requirement': 'required'})
+    check('newly required field already verified: form stays complete', r.get('ok') and form_row('9-1') == 'complete', (r, form_row('9-1')))
+    plan_rows = lambda: sql(f"select count(*) from sdv_audit where project_id={PID} and action='plan_changed'")
+    before = plan_rows()
+    r = mon.ajax('setPlan', {'field': OPT, 'requirement': 'required'})
+    check('same requirement again writes no audit row', r.get('ok') and plan_rows() == before, r)
+    r = mon.ajax('setPlan', {'field': OPT, 'requirement': 'default'})
+    check('required -> optional: form stays complete', r.get('reverified') == 0 and form_row('9-1') == 'complete', (r, form_row('9-1')))
 
     # ---- deleted record, re-created, found by sync -------------------------------------------------
     complete('9-1')
