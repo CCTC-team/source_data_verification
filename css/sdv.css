@@ -72,3 +72,6 @@
 .cctc-sdv-plan-bulk { margin: 6px 0 0; font-size: 12px; }
 .cctc-sdv-plan-bulk label { font-weight: normal; margin: 0; }
 .cctc-sdv-plan-form-select { font-size: 11px; padding: 0 2px; height: 20px; margin-left: 4px; }
+
+/* SDV Plan page: a form whose fields are all excluded but which still has open forms */
+.cctc-sdv-plan-open-forms { color: #a94400; font-size: 0.9em; }

@@ -38,6 +38,7 @@ Tested with REDCap 14.7.0 on MariaDB 10.11 and PHP 8.2. Requires PHP 8.1+.
 | SDV ignore action tag | Fields with this tag are **excluded** from SDV, e.g. `@SDV-IGNORE` |
 | Monitors can only verify and query fields that require SDV | Restricts monitors to required fields |
 | Re-verification trigger | When a form marked SDV complete returns to *Re-verification required* (see below) |
+| When a plan change sets every field on a form to Excluded | *Leave its SDV status as it is* (default), or *set forms that are still open to SDV not required* (see *SDV plan* below) |
 | Data managers can also respond | Lets data managers respond to monitor queries |
 | Show open query text inline (per role) | Shows the query text next to the field label |
 | Do not hide Save/Cancel, Do not make read-only | By default monitors and data managers see the form read-only without save buttons |
@@ -72,9 +73,27 @@ for example to fully verify an eligibility form or to switch SDV off for a whole
 When a change makes a field **required** (from optional or excluded, for one field or a whole form), every form already
 marked **SDV complete** in which that field is not verified is set to **Re-verification required**, with the reason
 *SDV plan changed: <field> now requires SDV*. A monitor verifies the field and marks the form complete again. Forms
-in which the field is already verified stay complete, and changes that make a field optional or excluded never change
-a form's status. The confirmation prompt warns about this, the result message says how many forms were sent back, and
+in which the field is already verified stay complete, and changes that make a field optional or excluded don't change
+a form's status, unless every field on it becomes excluded (see below). The confirmation prompt warns about this, the result message says how many forms were sent back, and
 each form gets an audit entry and a Logging entry (`SDV: form requires re-verification`, source *SDV plan changed*).
+
+When **every** field on a form is **excluded**, the SDV Plan page shows next to the form's name how many of its forms
+are still open: SDV has started on them, but they are not *SDV complete* or *SDV not required*. A form with optional
+fields doesn't count, because monitors may still verify those. What happens to the open forms depends on the project
+setting *When a plan change sets every field on a form to Excluded*:
+
+- *Leave its SDV status as it is* (default): nothing changes. A monitor marks each form complete or not required.
+- *Set forms that are still open to SDV not required*: the plan change also sets the open forms to **SDV not
+  required**, with the reason *SDV plan changed: every field on this form is excluded from SDV*. Forms with an open or
+  responded query are left open, and forms already SDV complete stay complete. The confirmation prompt warns about
+  this. The setting applies to plan changes made after it is switched on.
+
+If a later plan change makes a field on the form required or optional again, forms that were set automatically return
+to their previous status, with the reason *SDV plan changed: a field on this form needs SDV again*. This happens
+whatever the setting is by then. A form that a monitor has since reopened, or marked not required by hand, is left
+alone. Only a plan change does this: if a data dictionary change (a new field or a changed action tag) means the form
+needs SDV again, a monitor has to reopen the forms. Each automatic change gets an audit entry and a Logging entry
+under the monitor who changed the plan.
 
 #### Workflow on the data entry form ####
 
@@ -90,7 +109,7 @@ Form statuses:
 | SDV pending | The form needs SDV and nothing has been done yet |
 | SDV in progress | At least one field has been verified or queried |
 | SDV complete | A monitor marked the form complete. All required fields were verified and no queries were open |
-| SDV not required | A monitor marked SDV as not required, with a reason. Any open queries are closed |
+| SDV not required | A monitor marked SDV as not required, with a reason (any open queries are closed), or a plan change set every field on the form to Excluded (if the project setting is on) |
 | Re-verification required | Data changed after the form was marked complete (see trigger), or a field that was not verified became required |
 
 Rules:
@@ -190,7 +209,7 @@ form instance's values.
 
 #### Automation testing ####
 
-Cypress/Gherkin features are in `automated_tests` (E.131.100–E.131.3000), with EM-specific step definitions in
+Cypress/Gherkin features are in `automated_tests` (E.131.100–E.131.3100), with EM-specific step definitions in
 `automated_tests/step_definitions/external_module.js` and the requirements in `automated_tests/urs`. They follow the
 same conventions as the other CCTC modules; see
 [Setup_Overview.md](https://github.com/CCTC-team/CCTC_REDCap_Docker/blob/redcap_val/Setup_Overview.md).

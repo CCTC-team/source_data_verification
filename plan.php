@@ -106,6 +106,12 @@ echo $canEdit
        verified are set to <b>Re-verification required</b>.</p>"
     : "<p id='cctc-sdv-plan-readonly'><i>Only monitors can change the SDV plan.</i></p>";
 
+// "every field excluded" note in a form's heading: how many of its forms still have an open SDV status
+$openFormsNote = fn(string $instrument, int $n) => $n === 0 ? '' :
+    " <span class='cctc-sdv-plan-open-forms' data-instrument='" . h($instrument) . "' data-count='$n'
+        title='SDV pending, SDV in progress or Re-verification required. A monitor can mark them SDV complete or SDV not required.'>
+        - every field is excluded, but $n form" . ($n === 1 ? ' is' : 's are') . " still open</span>";
+
 $sections = '';
 $totalRequired = 0;
 foreach ($proj->forms as $instrument => $info) {
@@ -113,9 +119,10 @@ foreach ($proj->forms as $instrument => $info) {
     if (empty($fields)) continue;
     $required = count(array_filter($fields, fn($f) => $f['requirement'] === SdvPlan::REQUIRED));
     $totalRequired += $required;
+    $open = $plan->allExcluded($instrument) ? $repo->countOpenForms($instrument) : 0;
 
     $sections .= "<details class='cctc-sdv-plan-form' style='margin: 6px 0; max-width: 1000px' " . ($required ? 'open' : '') . ">
-        <summary><b>" . h(strip_tags($info['menu'])) . "</b> <small>(" . h($instrument) . ") - <span class='cctc-sdv-plan-count'>$required</span> of " . count($fields) . " field(s) require SDV</small></summary>";
+        <summary><b>" . h(strip_tags($info['menu'])) . "</b> <small>(" . h($instrument) . ") - <span class='cctc-sdv-plan-count'>$required</span> of " . count($fields) . " field(s) require SDV</small>" . $openFormsNote($instrument, $open) . "</summary>";
     if ($canEdit) {
         $sections .= "<div class='cctc-sdv-plan-bulk'><label>Set all fields on this form to
             <select class='cctc-sdv-plan-form-select' data-instrument='" . h($instrument) . "' aria-label='SDV requirement for all fields on " . h($instrument) . "'>
@@ -129,7 +136,7 @@ foreach ($proj->forms as $instrument => $info) {
     foreach ($fields as $field => $f) {
         $control = h(ucfirst($f['requirement'])) . ($f['override'] ? ' <small>(set on plan)</small>' : '');
         if ($canEdit) {
-            $control = "<select class='cctc-sdv-plan-select' data-field='" . h($field) . "' data-current='" . h($f['requirement']) . "' aria-label='SDV requirement for " . h($field) . "'>";
+            $control = "<select class='cctc-sdv-plan-select' data-field='" . h($field) . "' data-current='" . h($f['requirement']) . "' data-default='" . h($f['default']) . "' aria-label='SDV requirement for " . h($field) . "'>";
             foreach (SdvPlan::VALUES as $v) {
                 $sel = $v === $f['requirement'] ? 'selected' : '';
                 $control .= "<option value='$v' $sel>" . ucfirst($v) . ($v === $f['default'] ? ' (default)' : '') . "</option>";
@@ -165,6 +172,49 @@ if ($canEdit) {
         function reverifiedText(n) {
             return n ? ' ' + n + ' form' + (n === 1 ? '' : 's') + ' marked SDV complete now ' + (n === 1 ? 'needs' : 'need') + ' re-verification.' : '';
         }
+        // the project sets forms to 'SDV not required' when a plan change excludes every field on their form
+        var AUTO_NOT_REQUIRED = <?= json_encode($settings->allExcludedFormStatus() === 'not_required') ?>;
+        var NOT_REQUIRED_WARNING = '\n\nEvery field on the form will be excluded: forms on which SDV has started and that have no open queries will be set to SDV not required.';
+        function notRequiredText(n) {
+            return n ? ' ' + n + ' form' + (n === 1 ? '' : 's') + ' set to SDV not required.' : '';
+        }
+        // True when the change leaves every field on the table's form excluded and at least one is not excluded now.
+        // changedSelect is the one field's dropdown, or null for a whole-form change, where 'default' gives each field
+        // its own default. A field dropdown already shows its new value, so its previous one comes from data-current.
+        function excludesAll(table, changedSelect, value) {
+            var allAfter = true, allBefore = true;
+            table.querySelectorAll('select.cctc-sdv-plan-select').forEach(function (s) {
+                var before = s === changedSelect ? s.getAttribute('data-current') : s.value;
+                var after = changedSelect === null ? (value === 'default' ? s.getAttribute('data-default') : value)
+                    : (s === changedSelect ? value : s.value);
+                if (after !== 'excluded') allAfter = false;
+                if (before !== 'excluded') allBefore = false;
+            });
+            return allAfter && !allBefore;
+        }
+        function restoredText(n) {
+            return !n ? '' : n === 1 ? ' 1 form restored to its previous SDV status.' : ' ' + n + ' forms restored to their previous SDV status.';
+        }
+        function openText(n) {
+            return n ? ' Every field on the form is excluded, but ' + n + ' form' + (n === 1 ? ' is' : 's are') + ' still open.' : '';
+        }
+        // keep the "every field is excluded, but N forms are still open" note in a form's heading in step with the server
+        function setOpenForms(instrument, n) {
+            var table = document.querySelector('table.cctc-sdv-table[data-instrument="' + instrument + '"]');
+            if (!table) return;
+            var summary = table.closest('details').querySelector('summary');
+            var note = summary.querySelector('.cctc-sdv-plan-open-forms');
+            if (note) note.remove();
+            if (!n) return;
+            note = document.createElement('span');
+            note.className = 'cctc-sdv-plan-open-forms';
+            note.setAttribute('data-instrument', instrument);
+            note.setAttribute('data-count', String(n));
+            note.title = 'SDV pending, SDV in progress or Re-verification required. A monitor can mark them SDV complete or SDV not required.';
+            note.textContent = ' - every field is excluded, but ' + n + ' form' + (n === 1 ? ' is' : 's are') + ' still open';
+            summary.appendChild(document.createTextNode(' '));
+            summary.appendChild(note);
+        }
         var REVERIFY_WARNING = '\n\nForms already marked SDV complete in which a newly required field is not verified will be set to Re-verification required.';
         // keep the "x of y field(s) require SDV" count of a form in step with its dropdowns
         function recount(table) {
@@ -178,7 +228,8 @@ if ($canEdit) {
                 var field = sel.getAttribute('data-field');
                 var previous = sel.getAttribute('data-current');
                 if (!confirm('Change the SDV requirement of "' + field + '" to "' + sel.value + '" for this field on ALL records?'
-                        + (sel.value === 'required' ? REVERIFY_WARNING : ''))) {
+                        + (sel.value === 'required' ? REVERIFY_WARNING : '')
+                        + (AUTO_NOT_REQUIRED && excludesAll(sel.closest('table'), sel, sel.value) ? NOT_REQUIRED_WARNING : ''))) {
                     sel.value = previous;
                     return;
                 }
@@ -193,7 +244,9 @@ if ($canEdit) {
                     sel.setAttribute('data-current', resp.field.requirement);
                     sel.value = resp.field.requirement;
                     recount(sel.closest('table'));
-                    show('SDV requirement of ' + field + ' set to ' + resp.field.requirement + '.' + reverifiedText(resp.reverified), false);
+                    setOpenForms(sel.closest('table').getAttribute('data-instrument'), resp.openAllExcluded);
+                    show('SDV requirement of ' + field + ' set to ' + resp.field.requirement + '.' + reverifiedText(resp.reverified)
+                        + notRequiredText(resp.notRequired) + restoredText(resp.restored) + openText(resp.openAllExcluded), false);
                 }).catch(function (err) {
                     sel.disabled = false;
                     sel.value = previous;
@@ -210,7 +263,8 @@ if ($canEdit) {
                 var n = table.querySelectorAll('select.cctc-sdv-plan-select').length;
                 var label = requirement === 'default' ? 'their default (from action tags)' : '"' + requirement + '"';
                 if (!confirm('Set the SDV requirement of all ' + n + ' field(s) on "' + instrument + '" to ' + label + ' on ALL records?'
-                        + (requirement === 'required' || requirement === 'default' ? REVERIFY_WARNING : ''))) {
+                        + (requirement === 'required' || requirement === 'default' ? REVERIFY_WARNING : '')
+                        + (AUTO_NOT_REQUIRED && excludesAll(table, null, requirement) ? NOT_REQUIRED_WARNING : ''))) {
                     sel.value = '';
                     return;
                 }
@@ -229,8 +283,10 @@ if ($canEdit) {
                         fieldSel.setAttribute('data-current', resp.fields[field].requirement);
                     });
                     recount(table);
+                    setOpenForms(instrument, resp.openAllExcluded);
                     show('All fields on ' + instrument + ' set to ' + (requirement === 'default' ? 'their default' : requirement) + '.'
-                        + reverifiedText(resp.reverified), false);
+                        + reverifiedText(resp.reverified) + notRequiredText(resp.notRequired) + restoredText(resp.restored)
+                        + openText(resp.openAllExcluded), false);
                 }).catch(function (err) {
                     sel.disabled = false;
                     sel.value = '';

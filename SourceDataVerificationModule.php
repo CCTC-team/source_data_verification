@@ -212,23 +212,27 @@ class SourceDataVerificationModule extends AbstractExternalModule
                 if ($ctx) $this->assertAccess($roles, $repo, $ctx);
                 $info = $service->setPlan((string)($payload['field'] ?? ''), (string)($payload['requirement'] ?? ''), $user);
                 $result = ['ok' => true, 'field' => ['requirement' => $info['requirement'], 'override' => $info['override'], 'default' => $info['default']],
-                           'reverified' => $info['reverified']];
+                           'reverified' => $info['reverified'], 'notRequired' => $info['notRequired'], 'restored' => $info['restored'],
+                           'openAllExcluded' => $this->openFormsIfAllExcluded($project_id, $proj->metadata[$payload['field']]['form_name'])];
                 if ($ctx) {
                     // the plan changed, so build the state with a fresh plan
                     [, , , $fresh] = $this->services($project_id);
                     $result['state'] = $fresh->buildState($ctx, $roles, $fresh->load($ctx));
                     $result['message'] = "SDV requirement of {$payload['field']} set to {$info['requirement']} on all records."
-                        . self::reverifiedMessage($info['reverified']);
+                        . self::reverifiedMessage($info['reverified']) . self::notRequiredMessage($info['notRequired'])
+                        . self::restoredMessage($info['restored']);
                 }
                 return $result;
             }
 
             if ($action === 'setPlanForm') {
                 if (!$roles->canEditPlan()) throw new SdvException('Only monitors can change which fields require SDV.');
-                [$infos, $reverified] = $service->setPlanForInstrument((string)($payload['instrument'] ?? ''), (string)($payload['requirement'] ?? ''), $user);
-                return ['ok' => true, 'reverified' => $reverified, 'fields' => array_map(fn($i) => [
-                    'requirement' => $i['requirement'], 'override' => $i['override'], 'default' => $i['default'],
-                ], $infos)];
+                $instrument = (string)($payload['instrument'] ?? '');
+                [$infos, $reverified, $notRequired, $restored] = $service->setPlanForInstrument($instrument, (string)($payload['requirement'] ?? ''), $user);
+                return ['ok' => true, 'reverified' => $reverified, 'notRequired' => $notRequired, 'restored' => $restored, 'openAllExcluded' => $this->openFormsIfAllExcluded($project_id, $instrument),
+                    'fields' => array_map(fn($i) => [
+                        'requirement' => $i['requirement'], 'override' => $i['override'], 'default' => $i['default'],
+                    ], $infos)];
             }
 
             if (in_array($action, self::QUERY_ACTIONS, true)) {
@@ -302,9 +306,30 @@ class SourceDataVerificationModule extends AbstractExternalModule
         }
     }
 
+    /**
+     * The number of open forms (pending, in progress or re-verification required) of an instrument whose fields are
+     * all excluded from SDV; 0 when any field on it is not excluded. Reads the plan afresh, so it reflects a change
+     * just made in this request.
+     */
+    public function openFormsIfAllExcluded($projectId, string $instrument): int
+    {
+        [, $repo, $plan] = $this->services($projectId);
+        return $plan->allExcluded($instrument) ? $repo->countOpenForms($instrument) : 0;
+    }
+
     private static function reverifiedMessage(int $n): string
     {
         return $n === 0 ? '' : " $n form" . ($n === 1 ? '' : 's') . ' marked SDV complete now ' . ($n === 1 ? 'needs' : 'need') . ' re-verification.';
+    }
+
+    private static function notRequiredMessage(int $n): string
+    {
+        return $n === 0 ? '' : " $n form" . ($n === 1 ? '' : 's') . ' set to SDV not required.';
+    }
+
+    private static function restoredMessage(int $n): string
+    {
+        return $n === 0 ? '' : ($n === 1 ? ' 1 form restored to its previous SDV status.' : " $n forms restored to their previous SDV status.");
     }
 
     private function ctxFromPayload(\Project $proj, $c): FormContext

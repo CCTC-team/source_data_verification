@@ -13,6 +13,8 @@ class Settings
 
     public const TRIGGERS = ['verified', 'always', 'required', 'previously_queried', 'previously_queried_or_required', 'never'];
 
+    public const ALL_EXCLUDED = ['keep', 'not_required'];
+
     private array $values;
 
     public function __construct(AbstractExternalModule $module, $projectId)
@@ -61,6 +63,13 @@ class Settings
     {
         $t = (string)$this->get('trigger-reverification');
         return in_array($t, self::TRIGGERS, true) ? $t : 'verified';
+    }
+
+    // What a plan change that excludes every field on a form does to its open forms. Blank or unknown means 'keep'.
+    public function allExcludedFormStatus(): string
+    {
+        $v = (string)$this->get('all-excluded-form-status');
+        return in_array($v, self::ALL_EXCLUDED, true) ? $v : 'keep';
     }
 
     public function dataManagersCanRespond(): bool { return $this->bool('allow-data-managers-to-respond'); }

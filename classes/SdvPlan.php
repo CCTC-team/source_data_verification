@@ -22,6 +22,13 @@ class SdvPlan
         private readonly Repository $repo
     ) {}
 
+    // Drops the cached plan, so the next read reflects changes committed since (e.g. by another monitor)
+    public function reload(): void
+    {
+        $this->overrides = null;
+        $this->byInstrument = [];
+    }
+
     private function overrides(): array
     {
         return $this->overrides ??= $this->repo->getPlanOverrides();
@@ -83,6 +90,13 @@ class SdvPlan
     public function requiredFields(string $instrument): array
     {
         return array_keys(array_filter($this->forInstrument($instrument), fn($f) => $f['requirement'] === self::REQUIRED));
+    }
+
+    // True when the instrument has fields that can take part in SDV and every one of them is excluded
+    public function allExcluded(string $instrument): bool
+    {
+        $fields = $this->forInstrument($instrument);
+        return !empty($fields) && empty(array_filter($fields, fn($f) => $f['requirement'] !== self::EXCLUDED));
     }
 
     // Instruments that currently have at least one field requiring SDV

@@ -107,6 +107,17 @@
       ]
     },
     {
+      "key": "all-excluded-form-status",
+      "name": "When a plan change sets every field on a form to Excluded",
+      "type": "dropdown",
+      "required": false,
+      "super-users-only": true,
+      "choices": [
+        { "value": "keep", "name": "leave its SDV status as it is (the SDV Plan page shows how many forms are still open) (default)" },
+        { "value": "not_required", "name": "set forms that are still open to 'SDV not required' (forms with open queries are left open)" }
+      ]
+    },
+    {
       "key": "allow-data-managers-to-respond",
       "name": "Data managers can also respond to monitor queries",
       "type": "checkbox",
