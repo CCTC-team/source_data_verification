@@ -25,7 +25,7 @@ dropped (disabling or upgrading the module keeps the full SDV history).
 | `sdv_query`, `sdv_query_msg` | monitor query threads and their messages |
 | `sdv_audit` | append-only audit trail of every SDV action |
 
-Tested with REDCap 14.7.0 on MariaDB 10.11 and PHP 8.2. Requires PHP 8.1+.
+Tested with REDCap 17.5.9 on MariaDB 10.11 and PHP 8.2. Requires PHP 8.1+.
 
 **Treat the `sdv_*` tables as being as sensitive as the study data.** The stored hashes are not copies of the values, but
 they are not encrypted either. For a field with few possible answers (yes/no, a 1-5 scale, coded choices), someone who
