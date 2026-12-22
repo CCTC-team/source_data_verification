@@ -595,3 +595,59 @@ Given("I close the dialog box for the external module {string}", (name) => {
         cy.get('button[class=close]').click()
     })
 })
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the field {string} made read-only by its @READONLY action tag
+ * @param {string} field - variable name of the field
+ * @description verifies REDCap has made the field read-only because of its @READONLY action tag: its row has the
+ *   tag's class and its input is disabled
+ */
+Given('I should see the field {string} made read-only by its @READONLY action tag', (field) => {
+    cy.get(`#${field}-tr`).should('have.class', '@READONLY')
+    cy.get(`#${field}-tr [name="${field}"]`).should('be.disabled')
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the SDV controls for the field {string} usable and not faded
+ * @param {string} field - variable name of the field
+ * @description verifies that the buttons and drop-downs in the field's SDV badge are shown and enabled, and that no
+ *   CSS filter (such as REDCap's fade of a @READONLY row) applies to the badge or any element around it. Wait about 3
+ *   seconds after the form opens first: REDCap disables a @READONLY row again 100, 1000 and 2000 ms after load.
+ */
+Given('I should see the SDV controls for the field {string} usable and not faded', (field) => {
+    cy.get(`.cctc-sdv-badge[data-field="${field}"]`).should(($badge) => {
+        const badge = $badge[0]
+        for (let n = badge; n && n.nodeType === 1; n = n.parentElement) {
+            expect(getComputedStyle(n).filter, `CSS filter on ${n.tagName}${n.id ? '#' + n.id : ''}`).to.eq('none')
+        }
+        const controls = badge.querySelectorAll('button, select')
+        expect(controls.length, 'SDV buttons and drop-downs').to.be.greaterThan(0)
+        controls.forEach((c) => {
+            const name = `${c.tagName} "${c.textContent.trim().substring(0, 30)}"`
+            expect(c.disabled, `${name} disabled`).to.eq(false)
+            expect(getComputedStyle(c).display, `${name} display`).not.to.eq('none')
+        })
+    })
+})
+
+
+/**
+ * @module SourceDataVerification
+ * @author Mintoo Xavier <min2xavier@gmail.com>
+ * @example I should see the auto-complete drop-down for the field {string} showing {string}
+ * @param {string} field - variable name of a drop-down field with auto-complete
+ * @param {string} text - label of the field's saved choice
+ * @description verifies REDCap built the field's auto-complete box from the field's own drop-down, not from the SDV
+ *   plan drop-down in the field's SDV badge: the box shows the saved choice, and only the field's drop-down is set up
+ */
+Given('I should see the auto-complete drop-down for the field {string} showing {string}', (field, text) => {
+    cy.get(`#rc-ac-input_${field}`).should('have.value', text)
+    cy.get(`select[name="${field}"]`).should('have.class', 'rc-autocomplete-enabled')
+    cy.get(`.cctc-sdv-badge[data-field="${field}"] select`).should('exist').and('not.have.class', 'rc-autocomplete-enabled')
+})

@@ -75,3 +75,12 @@
 
 /* SDV Plan page: a form whose fields are all excluded but which still has open forms */
 .cctc-sdv-plan-open-forms { color: #a94400; font-size: 0.9em; }
+
+/* REDCap fades a @READONLY field row with a filter on the whole row, which fades the SDV badge in it too. On rows
+   that have a badge, take the filter off the row and put the same filter on everything in its cells except the badge. */
+#questiontable tr.\@READONLY:has(> td > .cctc-sdv-badge),
+#questiontable tr.\@READONLY-FORM:has(> td > .cctc-sdv-badge) { filter: none; }
+#questiontable tr.\@READONLY:has(> td > .cctc-sdv-badge) > td > :not(.cctc-sdv-badge),
+#questiontable tr.\@READONLY-FORM:has(> td > .cctc-sdv-badge) > td > :not(.cctc-sdv-badge) {
+    filter: invert(1) brightness(0.6) invert(1);
+}

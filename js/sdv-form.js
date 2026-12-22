@@ -12,6 +12,7 @@ var CctcSdvForm = (function () {
     var state = null;
     var busy = false;
     var historyShown = false;
+    var badgesReady = false;
 
     // ---- DOM helpers -----------------------------------------------------------------------------
 
@@ -98,6 +99,23 @@ var CctcSdvForm = (function () {
                 });
             });
         }
+    }
+
+    // A field with @READONLY still has to be verifiable. REDCap's disableRowActionTag() hides every button in the
+    // field's row and disables its inputs, selects and textareas, and it runs again 100, 1000 and 2000 ms after
+    // load. The SDV badge sits inside that row, so undo those changes on the badge's own controls whenever they
+    // happen. Only setBusy() disables these controls on purpose, and nothing here hides a badge button.
+    function keepBadgesUsable() {
+        var table = document.getElementById('questiontable');
+        if (!table || typeof MutationObserver === 'undefined') return;
+        new MutationObserver(function (mutations) {
+            mutations.forEach(function (m) {
+                var n = m.target;
+                if (!n.closest || !n.closest('.cctc-sdv-badge')) return;
+                if (m.attributeName === 'disabled' && n.disabled && !busy) n.disabled = false;
+                if (m.attributeName === 'style' && n.tagName === 'BUTTON' && n.style.display === 'none') n.style.display = '';
+            });
+        }).observe(table, { subtree: true, attributes: true, attributeFilter: ['disabled', 'style'] });
     }
 
     // ---- inline field badges ---------------------------------------------------------------------
@@ -409,8 +427,23 @@ var CctcSdvForm = (function () {
     // ---- entry point -----------------------------------------------------------------------------
 
     function render() {
-        renderBadges();
+        if (badgesReady) renderBadges();
         renderPanel();
+    }
+
+    // REDCap's enableDropdownAutocomplete() takes the first <select> in a field's row as that field's dropdown, and
+    // the badge's SDV plan dropdown comes first, in the label cell. So the badges go in only once REDCap has set up
+    // every autocomplete dropdown on the form (it adds rc-autocomplete-enabled to each), or after 5 seconds.
+    function whenAutocompleteReady(fn) {
+        var waited = 0;
+        (function check() {
+            if (!document.querySelector('#questiontable select.rc-autocomplete:not(.rc-autocomplete-enabled)') || waited >= 5000) {
+                fn();
+                return;
+            }
+            waited += 50;
+            setTimeout(check, 50);
+        })();
     }
 
     function init(module, initialState, ui) {
@@ -422,7 +455,12 @@ var CctcSdvForm = (function () {
             var formTable = document.getElementById('questiontable');
             if (panel && formTable && formTable.parentNode) formTable.parentNode.insertBefore(panel, formTable.nextSibling);
             applyUi(ui);
-            render();
+            keepBadgesUsable();
+            renderPanel();
+            whenAutocompleteReady(function () {
+                badgesReady = true;
+                renderBadges();
+            });
         });
     }
 
